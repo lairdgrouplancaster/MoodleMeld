@@ -214,7 +214,7 @@ class App:
         self.tooltips = Tooltips(root)
         self.file_icons = file_type_icons(root)
         self.show_student_names = tk.BooleanVar(root, False)
-        self.show_student_numbers = tk.BooleanVar(root, False)
+        self.show_student_numbers = tk.BooleanVar(root, True)
         self.show_marker_initials = tk.BooleanVar(root, False)
         self.marker_initials = tk.StringVar(root)
         self.zip_feedback = tk.BooleanVar(root, True)

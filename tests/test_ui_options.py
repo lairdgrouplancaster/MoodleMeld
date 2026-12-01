@@ -39,6 +39,8 @@ def test_meld_controls_pass_name_and_number_independently(app, tmp_path, monkeyp
     numbers = control(app, "Show student numbers")
     submit = control(app, "Meld…")
 
+    assert numbers.instate(['selected'])
+    numbers.invoke()
     names.invoke()
     submit.invoke()
     names.invoke()

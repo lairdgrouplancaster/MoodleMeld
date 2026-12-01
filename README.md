@@ -29,7 +29,7 @@ The ZIP contains just the student folders and feedback PDFs. Record the grades i
 
 ## Marking options
 
-- **Student details.** The marking PDF uses submission references such as `S001` by default. **Show student names** and **Show student numbers** independently add the chosen details to the cover, page headers and marking sheets. Students' own work may also contain their details.
+- **Student details.** The marking PDF shows student numbers alongside submission references such as `S001` by default. Untick **Show student numbers** to hide the numbers. **Show student names** and **Show student numbers** independently add the chosen details to the cover, page headers and marking sheets. Students' own work may also contain their details.
 - **Page codes.** Keep the cover, marking sheets and small printed codes intact. They let MoodleMeld match the pages to the original folders using the marked PDF alone, even after pages are reordered. The codes contain packet data and have no web address. The cover codes include original folder and file names, so keep the combined PDF with the marker.
 - **Score checks.** Each field shows its maximum. If a score is missing, out of range, or unreadable after an editor flattens the form, MoodleMeld displays the sheet for review before exporting. Saving the editable PDF also preserves feedback that extends beyond the visible text box.
 - **Input limits.** Use one folder per student with up to eight submitted PDFs per folder and up to twelve questions. Submission pages are scaled to A4 width and keep their original proportions.

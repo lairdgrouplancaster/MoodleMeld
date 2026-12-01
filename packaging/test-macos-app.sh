@@ -5,7 +5,7 @@ app=$1
 arch=$2
 executable="$app/Contents/MacOS/MoodleMeld"
 test "$(uname -m)" = "$arch"
-lipo -verify_arch "$arch" "$executable"
+lipo "$executable" -verify_arch "$arch"
 codesign --verify --deep --strict "$app"
 cd "$(dirname "$app")"
 env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$TMPDIR" "$executable" &
@@ -16,7 +16,7 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 # window is created. Its presence here catches both missing and wrong-arch dylibs.
 for attempt in {1..30}; do
     kill -0 "$pid"
-    libraries=$(/usr/sbin/lsof -Fn -p "$pid")
+    libraries=$(/usr/sbin/lsof -Fn -p "$pid" || true)
     if grep -E 'MoodleMeld\.app/Contents/.*/libtkdnd[^/]*\.dylib$' <<< "$libraries" >/dev/null; then
         sleep 2
         kill -0 "$pid"

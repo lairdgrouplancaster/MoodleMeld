@@ -1,0 +1,25 @@
+VSVersionInfo(
+    ffi=FixedFileInfo(
+        filevers=(1, 0, 0, 0),
+        prodvers=(1, 0, 0, 0),
+        mask=0x3f,
+        flags=0,
+        OS=0x40004,
+        fileType=1,
+        subtype=0,
+        date=(0, 0),
+    ),
+    kids=[
+        StringFileInfo([
+            StringTable('080904b0', [
+                StringStruct('FileDescription', 'MoodleMeld'),
+                StringStruct('FileVersion', '1.0.0'),
+                StringStruct('InternalName', 'MoodleMeld'),
+                StringStruct('OriginalFilename', 'MoodleMeld.exe'),
+                StringStruct('ProductName', 'MoodleMeld'),
+                StringStruct('ProductVersion', '1.0.0'),
+            ]),
+        ]),
+        VarFileInfo([VarStruct('Translation', [0x0809, 1200])]),
+    ],
+)

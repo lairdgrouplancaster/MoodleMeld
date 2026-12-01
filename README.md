@@ -1,34 +1,51 @@
 # MoodleMeld
 
-MoodleMeld is a Python program to speed up marking PDFs from Moodle.
-As a marker, when you download a set of submissions from Moodle you will find each one in its own PDF, grouped into one directory for each student. Opening and closing all these PDFs is a pain in the neck.
+Mark a whole Moodle assignment in one PDF. MoodleMeld puts a marking sheet after each student's work, then returns the annotated PDFs to their original student folders and collects the scores in a spreadsheet.
 
-This program merges all these PDFs into a single file. After you have marked it, it separates them out into their previous directory structure.
+**[Download MoodleMeld for Windows (64-bit)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld.exe)** · [Release notes](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest)
 
-## How to install MoodleMeld
-### The easiest way
-1. Use [GitHub Desktop](https://www.gitkraken.com/lp/github-integration) to clone this repository.
-2. On Windows, run the executable `dist/Moodlemeld.exe` to start the graphical interface.
-3. Practice melding and unmelding the `Sample data` folder, which has the same format as a Moodle download.
+Double-click `MoodleMeld.exe` to start. It includes Python and processes the files on your computer.
 
-### Another way, to not run my unsigned .exe file from the internet
-1. Download the files in this repository. (You can use GitHub Desktop, but you don't have to.)
-2. In a Python environment in which you have installed `pypdf`, start JupyterLab and open the notebook `Demo.ipynb`.
-4. Run the first cell to start the graphical interface. (Instructions further down the notebook tell you how to do other things.)
-5. Practice melding and unmelding the `Sample data` folder, which has the same format as a Moodle download.
+![MoodleMeld on Windows. The left side shows Assignment 1.zip with Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
 
-## How to use MoodleMeld
-### To meld your submissions:
-1. Download your zipped marking folder from Moodle as usual.
-2. Start the graphical interface as above.
-3. Click on `Meld...`. Select your zipped marking folder.
-4. MoodleMeld will now create a file `melded_PDF.pdf`.
-5. To see the file, click on `Open working directory`. Copy the file and mark it.
-### To unmeld your submissions:
-1. Start the graphical interface as above.
-2. Click on `Unmeld...`. Select your marked PDF (which needs to be in the same folder as the `keyfile.csv` created during melding).
-3. MoodleMeld will now separate your marked PDF into its original directories, but containing your annotations.
-### Options
-- If you want to see student names (as well as numbers) on the melded PDF, tick "Show student names on melded file" during melding.
-- If you want your initials to appear on each marked PDF, enter them in the "Marker Initials" box during unmelding.
-- If you want a zipped copy of the unmelded folder, tick "Zip melded folder" during unmelding.
+## Mark your first assignment
+
+1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try the workflow with sample PDFs, [download the sample ZIP](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/Sample%20data.zip).
+2. **Meld.** Drop the ZIP onto the left side of MoodleMeld, or click there to browse. For this example, set **Q1** to **10** and **Q2** to **5**. You can rename questions or use **+** to add another. Click **Meld…** and save the PDF as `Assignment 1 marking.pdf`.
+3. **Mark the PDF.** Open it in Adobe Acrobat Reader on Windows or Preview on iPad. Annotate the work as usual. On the first student's marking sheet, enter **7** for Q1 and **4** for Q2, then type “Show the units in your final answer” in **Feedback**. Complete each student's sheet and save an editable copy as `Assignment 1 marked.pdf`. On iPad, use Form Fill for the boxes and Markup for handwritten annotations.
+4. **Unmeld.** Drop the saved PDF onto the right side. Leave **Zip unmelded folder** ticked for Moodle. To sign the returned marking sheets, tick **Show marker initials** and enter your initials. Click **Unmeld…**, confirm any scores the app flags, and choose where to create the feedback folder.
+
+Open the first student's returned PDF. Its final marking sheet shows **7/10**, **4/5**, **11/15** in total, and your written feedback. If a student submitted several PDFs, each gets a copy of that student's sheet.
+
+## Return the feedback
+
+| Output | What to do with it |
+| --- | --- |
+| `Feedback.zip` | Upload this ZIP to the **same Moodle assignment** using **Upload multiple feedback files in a zip**. Check the student and file matches in Moodle's preview, then confirm. |
+| `Feedback/` | Open a student's folder here to inspect the individual PDFs before returning them. |
+| `Marks.xlsx` | Keep this as your marks record. Each row contains **First name**, **Last name**, **ID number**, the question scores, the total and the original Moodle submission folder. The ID comes from the Moodle folder name. |
+
+The ZIP contains just the student folders and feedback PDFs. Record the grades in Moodle separately. For the bulk-upload steps, see [Moodle's assignment grading guide](https://docs.moodle.org/501/en/Assignment_grading_%28tutorial%29).
+
+## Marking options
+
+- **Student details.** The marking PDF uses submission references such as `S001` by default. **Show student names** and **Show student numbers** independently add the chosen details to the cover, page headers and marking sheets. Students' own work may also contain their details.
+- **Page codes.** Keep the cover, marking sheets and small printed codes intact. They let MoodleMeld match the pages to the original folders using the marked PDF alone, even after pages are reordered. The codes contain packet data and have no web address. The cover codes include original folder and file names, so keep the combined PDF with the marker.
+- **Score checks.** Each field shows its maximum. If a score is missing, out of range, or unreadable after an editor flattens the form, MoodleMeld displays the sheet for review before exporting. Saving the editable PDF also preserves feedback that extends beyond the visible text box.
+- **Input limits.** Use one folder per student with up to eight submitted PDFs per folder and up to twelve questions. Submission pages are scaled to A4 width and keep their original proportions.
+
+## Run from source
+
+From the repository root, with Python 3.11 or later and Tk installed, run the following commands.
+
+```shell
+python -m pip install -r prototype/requirements.txt
+python MarkingPrototype.py
+```
+
+To run the tests, install `pytest` and run `python -m pytest tests`. To build the standalone executable on Windows, run the following in the same environment. The result is `dist/MoodleMeld.exe`.
+
+```powershell
+python -m pip install pyinstaller
+python -m PyInstaller --noconfirm --onefile --windowed --name MoodleMeld --icon MoodleMeld.ico --version-file packaging/windows-version.txt --collect-all tkinterdnd2 MarkingPrototype.py
+```

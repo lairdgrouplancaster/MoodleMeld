@@ -6,12 +6,12 @@ Mark a whole Moodle assignment in one PDF. MoodleMeld puts a marking sheet after
 
 Double-click `MoodleMeld.exe` to start. It includes Python and processes the files on your computer.
 
-![MoodleMeld on Windows. The left side shows Assignment 1.zip with Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
+![MoodleMeld on Windows. The left side shows Assignment 1.zip with student numbers enabled, Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
 
 ## Mark your first assignment
 
 1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try the workflow with sample PDFs, [download the sample ZIP](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/Sample%20data.zip).
-2. **Meld.** Drop the ZIP onto the left side of MoodleMeld, or click there to browse. For this example, set **Q1** to **10** and **Q2** to **5**. You can rename questions or use **+** to add another. Click **Meld…** and save the PDF as `Assignment 1 marking.pdf`.
+2. **Meld.** Drop the ZIP onto the left side of MoodleMeld, or click there to browse. For this example, set **Q1** to **10** and **Q2** to **5**. You can rename questions or use **+** to add another. Leave **Show student numbers** ticked to include the Moodle number on each marking sheet, or untick it to hide the number. Click **Meld…** and save the PDF as `Assignment 1 marking.pdf`.
 3. **Mark the PDF.** Open it in Adobe Acrobat Reader on Windows or Preview on iPad. Annotate the work as usual. On the first student's marking sheet, enter **7** for Q1 and **4** for Q2, then type “Show the units in your final answer” in **Feedback**. Complete each student's sheet and save an editable copy as `Assignment 1 marked.pdf`. On iPad, use Form Fill for the boxes and Markup for handwritten annotations.
 4. **Unmeld.** Drop the saved PDF onto the right side. Leave **Zip unmelded folder** ticked for Moodle. To sign the returned marking sheets, tick **Show marker initials** and enter your initials. Click **Unmeld…**, confirm any scores the app flags, and choose where to create the feedback folder.
 

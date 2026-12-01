@@ -278,15 +278,15 @@ def test_compact_page_ids_round_trip_for_a_thousand_hundred_page_submissions():
     batch = "0123456789abcdef"
     for student in range(1, 1001):
         for page in range(1, 101):
-            file_number = 1 + (student + page) % 8
+            file_number = 1 + (student + page) % 9
             encoded = compact_page_id(batch, student, file_number, page)
             assert read_compact_page_id(encoded.encode("ascii")) == [
                 "MM1", batch, student, "page", file_number, page,
             ]
     for batch in ("0000000000000000", "ffffffffffffffff"):
-        payload = compact_page_id(batch, 1000, 8, 100)
+        payload = compact_page_id(batch, 1000, 9, 100)
         assert payload.isascii() and payload.isalnum()
-        assert read_compact_page_id(payload.encode("ascii")) == ["MM1", batch, 1000, "page", 8, 100]
+        assert read_compact_page_id(payload.encode("ascii")) == ["MM1", batch, 1000, "page", 9, 100]
     assert read_compact_page_id(b"unrelated barcode") is None
     assert read_compact_page_id(b"") is None
 
@@ -297,14 +297,14 @@ def test_compact_page_code_reads_at_requested_cohort_size_after_flattening(dpi):
     batch = "0123456789abcdef"
     with pymupdf.open() as source, pymupdf.open() as flattened:
         page = source.new_page(width=A4_WIDTH_PT, height=842)
-        _tag_page(source, 0, batch, 1000, 8, 100, 100, {page.xref: 1.0})
+        _tag_page(source, 0, batch, 1000, 9, 100, 100, {page.xref: 1.0})
         tagged = source[0]
         assert "S1000" in tagged.get_text() and "Page 100/100" in tagged.get_text()
         assert_compact_page_code(tagged, 21)
         bitmap = tagged.get_pixmap(dpi=dpi)
         scanned = flattened.new_page(width=tagged.rect.width, height=tagged.rect.height)
         scanned.insert_image(scanned.rect, pixmap=bitmap)
-        assert _page_label(scanned) == ["MM1", batch, 1000, "page", 8, 100]
+        assert _page_label(scanned) == ["MM1", batch, 1000, "page", 9, 100]
 
 
 def test_page_code_survives_fractional_pixel_alignment_on_a_tall_page():
@@ -324,11 +324,38 @@ def test_page_code_survives_fractional_pixel_alignment_on_a_tall_page():
 @pytest.mark.parametrize(("student", "page_number"), [(1001, 1), (1, 101)])
 def test_page_codes_outside_the_compact_range_remain_readable(student, page_number):
     batch = "ffffffffffffffff"
-    assert compact_page_id(batch, student, 1, page_number) is None
+    assert compact_page_id(batch, student, 9, page_number) is None
     with pymupdf.open() as source:
         page = source.new_page(width=A4_WIDTH_PT, height=842)
-        _tag_page(source, 0, batch, student, 1, page_number, page_number, {page.xref: 1.0})
-        assert _page_label(source[0]) == ["MM1", batch, student, "page", 1, page_number]
+        _tag_page(source, 0, batch, student, 9, page_number, page_number, {page.xref: 1.0})
+        assert _page_label(source[0]) == ["MM1", batch, student, "page", 9, page_number]
+
+
+def test_nine_pdfs_round_trip_in_one_student_folder(tmp_path):
+    inputs = tmp_path / "inputs"
+    folder = inputs / CURIE
+    folder.mkdir(parents=True)
+    names = [f"Answer {number}.pdf" for number in range(1, 10)]
+    for name in names:
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((50, 120), name)
+            doc.save(folder / name)
+    packet = tmp_path / "packet.pdf"
+    meld(inputs, QUESTIONS, packet)
+    reviewed = inspect_packet(packet)
+    assert [list(student.files) for student in reviewed.students] == [names]
+    results = tmp_path / "results"
+    export_packet(packet, reviewed, {1: [10, 5]}, results)
+    with ZipFile(results / "Feedback.zip") as archive:
+        assert sorted(archive.namelist()) == [f"{CURIE}/{name}" for name in names]
+    for name in names:
+        with pymupdf.open(results / "Feedback" / CURIE / name) as returned:
+            assert name in returned[0].get_text()
+            assert "15 / 15" in returned[-1].get_text()
+
+    shutil.copyfile(folder / names[-1], folder / "Answer 10.pdf")
+    with pytest.raises(ValueError, match="1 to 9 PDFs"):
+        meld(inputs, QUESTIONS, tmp_path / "too-many.pdf")
 
 
 @pytest.mark.parametrize("dpi", [72, 96, 144])

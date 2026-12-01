@@ -1,0 +1,49 @@
+name: Build Mac apps
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test on ${{ matrix.chip }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            chip: Apple-Silicon
+          - runner: macos-15-intel
+            arch: x86_64
+            chip: Intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install requirements
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r prototype/requirements.txt 'pyinstaller>=6.16,<7' pytest
+      - name: Test the marking workflow
+        run: .venv/bin/python -m pytest -q tests
+      - name: Build standalone app and create ZIP
+        run: |
+          .venv/bin/python -m PyInstaller --noconfirm packaging/macos.spec
+          ditto -c -k --sequesterRsrc --keepParent dist/MoodleMeld.app 'dist/MoodleMeld-macOS-${{ matrix.chip }}.zip'
+      - name: Test the archived app on a native Mac
+        run: |
+          extracted="$RUNNER_TEMP/MoodleMeld build test"
+          ditto -x -k 'dist/MoodleMeld-macOS-${{ matrix.chip }}.zip' "$extracted"
+          bash packaging/test-macos-app.sh "$extracted/MoodleMeld.app" '${{ matrix.arch }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoodleMeld-macOS-${{ matrix.chip }}
+          path: dist/MoodleMeld-macOS-${{ matrix.chip }}.zip
+          if-no-files-found: error
+          compression-level: 0

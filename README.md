@@ -2,9 +2,11 @@
 
 Mark a whole Moodle assignment in one PDF. MoodleMeld puts a marking sheet after each student's work, then returns the annotated PDFs to their original student folders and collects the scores in a spreadsheet.
 
-**[Download MoodleMeld for Windows (64-bit)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld.exe)** · [Release notes](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest)
+**Download MoodleMeld** · [Windows (64-bit)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld.exe) · [Mac (Apple silicon)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld-macOS-Apple-Silicon.zip) · [Mac (Intel)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld-macOS-Intel.zip) · [Release notes](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest)
 
-The Windows executable includes Python and processes the files on your computer. You can [verify the download](#verify-the-windows-download) before double-clicking `MoodleMeld.exe`, or [run from source](#run-from-source).
+The desktop downloads include Python and process your files locally. On Windows, [verify the download](#verify-the-windows-download), then double-click `MoodleMeld.exe`.
+
+On a Mac, choose the ZIP for the chip listed under **Apple menu → About This Mac**. Unzip it, drag **MoodleMeld** to Applications and open it. These builds are distributed without Apple Developer ID signing or notarization. To verify the ZIP, run `shasum -a 256` in Terminal followed by a space and the path to the ZIP. Compare the result with the checksum for that exact asset on the release page. If macOS asks for approval, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445). You can also [run from source](#run-from-source).
 
 ![MoodleMeld on Windows. The left side shows Assignment 1.zip with student numbers enabled, Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
 
@@ -32,7 +34,7 @@ The ZIP contains just the student folders and feedback PDFs. Record the grades i
 - **Student details.** The marking PDF shows student numbers alongside submission references such as `S001` by default. Untick **Show student numbers** to hide the numbers. **Show student names** and **Show student numbers** independently add the chosen details to the cover, page headers and marking sheets. Students' own work may also contain their details.
 - **Page codes.** Keep the cover, marking sheets and small printed codes intact. They let MoodleMeld match the pages to the original folders using the marked PDF alone, even after pages are reordered. The codes contain packet data and have no web address. The cover codes include original folder and file names, so keep the combined PDF with the marker.
 - **Score checks.** Each field shows its maximum. If a score is missing, out of range, or unreadable after an editor flattens the form, MoodleMeld displays the sheet for review before exporting. Saving the editable PDF also preserves feedback that extends beyond the visible text box.
-- **Input limits.** Use one folder per student with up to eight submitted PDFs per folder and up to twelve questions. Submission pages are scaled to A4 width and keep their original proportions.
+- **Input limits.** Use one folder per student with up to nine submitted PDFs per folder and up to twelve questions. Submission pages are scaled to A4 width and keep their original proportions.
 
 ## Verify the Windows download
 
@@ -80,3 +82,14 @@ After setting up the environment above, close MoodleMeld. From the same PowerShe
 ```
 
 Open `dist\MoodleMeld.exe` to run your build. Python, PyInstaller and dependency versions can affect the generated executable, so your build's checksum may differ from the published download.
+
+### Rebuild the Mac app
+
+On the Mac you want to build for, use the virtual environment from the source instructions above. In Terminal, run the following commands from the repository root.
+
+```sh
+.venv/bin/python -m pip install pytest 'pyinstaller>=6.16,<7'
+.venv/bin/python -m pytest tests
+.venv/bin/python -m PyInstaller --noconfirm packaging/macos.spec
+open dist/MoodleMeld.app
+```

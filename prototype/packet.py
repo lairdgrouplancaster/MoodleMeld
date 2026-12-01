@@ -443,8 +443,8 @@ def _validate_inputs(submissions, questions):
         if key in seen:
             raise ValueError(f"Duplicate Moodle folder name: {folder}")
         seen.add(key)
-        if not 1 <= len(paths) <= 8:
-            raise ValueError(f"The prototype index supports 1 to 8 PDFs per folder ({folder}).")
+        if not 1 <= len(paths) <= 9:
+            raise ValueError(f"Each student folder must contain 1 to 9 PDFs ({folder}).")
         keys = [name_key(Path(path).name) for path in paths]
         if not all(key.endswith(".pdf") for key in keys):
             raise ValueError(f"Only PDF files can be included in {folder}.")

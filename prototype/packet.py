@@ -90,14 +90,11 @@ def _wrap_cell(text, width, font):
     return lines
 
 
-def _cover_rows(entry, font, show_names, show_numbers):
-    sid, folder, files = entry
+def _cover_rows(files, student, font, show_filenames):
     rows = []
-    identity = student_label(folder, show_names, show_numbers)
-    student = f"S{sid:03d}" + (f" · {identity}" if identity else "")
     for number, (filename, pages) in enumerate(files, 1):
         student_lines = _wrap_cell(student, 235, font) if number == 1 else []
-        file_lines = _wrap_cell(filename if show_names and show_numbers else f"File {number}", 244, font)
+        file_lines = _wrap_cell(filename if show_filenames else f"File {number}", 244, font)
         height = 13 * max(len(student_lines), len(file_lines)) + 5
         rows.append((student_lines, file_lines, pages, height))
     return rows
@@ -140,7 +137,12 @@ def _identity_stamps(stamps, submissions, show_names, show_numbers):
 
 def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_numbers=False):
     font = pymupdf.Font("helv")
-    rows = {entry[0]: _cover_rows(entry, font, show_names, show_numbers) for entry in entries}
+    titles = {}
+    rows = {}
+    for sid, folder, files in entries:
+        identity = student_label(folder, show_names, show_numbers)
+        titles[sid] = f"S{sid:03d}" + (f" · {identity}" if identity else "")
+        rows[sid] = _cover_rows(files, titles[sid], font, show_names and show_numbers)
     rubric = "    ·    ".join(f"{label} / {maximum:g}" for label, maximum in questions)
     rubric_lines = _wrap_cell(rubric, 379, font)
     heading_end = 88 + 13 * len(rubric_lines) + 5
@@ -171,6 +173,7 @@ def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_nu
         sheets.append((entries[start:stop], record, size, table_top))
         start = stop
 
+    navigation = []
     for sheet, (group, record, size, y) in enumerate(sheets, 1):
         page = index_pdf.new_page(width=A4_WIDTH, height=A4_HEIGHT)
         _text(page, 28, 28, "MoodleMeld", 10, color=TEAL, bold=True)
@@ -183,17 +186,33 @@ def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_nu
         _draw_cell(page, 28, 88, 388, rubric_lines)
         _qr(page, record, size, inset=8)
         page.draw_rect((24, y, 571, y + 19), color=None, fill=ROW_FILL)
-        for x, title in [(28, "Submission"), (273, "Original PDF" if show_names and show_numbers else "File"),
+        for x, title in [(28, "Submission (select to open)"), (273, "Original PDF" if show_names and show_numbers else "File"),
                          (531, "Pages")]:
             _text(page, x, y + 13, title, 9.5, color=TEAL, bold=True)
         y += 19
         for sid, _, _ in group:
+            top = y
             for student_lines, file_lines, pages, height in rows[sid]:
                 _draw_cell(page, 28, y + 2, 241, student_lines)
                 _draw_cell(page, 273, y + 2, 252, file_lines)
                 _text(page, 531, y + 13, str(pages), 9.5)
                 y += height
             page.draw_line((24, y), (571, y), color=RULE, width=0.45)
+            navigation.append((page.number, pymupdf.Rect(24, top, 571, y), titles[sid]))
+    return navigation
+
+
+def _link_submissions(packet, navigation, first_pages, cover_count):
+    # The final packet now contains every destination. Bookmarks use one-based pages.
+    page_numbers = [cover_count + first + 1 for first in first_pages]
+    packet.set_toc([[1, title, number] for (_, _, title), number in zip(navigation, page_numbers)])
+    pdf = pymupdf._as_pdf_document(packet)
+    for (cover, rect, _), number, bookmark in zip(navigation, page_numbers, packet.get_outline_xrefs()):
+        # MuPDF converts the displayed top-left to PDF coordinates, including the
+        # target page's rotation and crop offsets. A null zoom keeps the reader's zoom.
+        destination = f"#page={number}&zoom=nan,0,0"
+        packet[cover]._pdf_page().pdf_create_link(pymupdf.mupdf.FzRect(*rect), destination)
+        pdf.pdf_load_object(bookmark).pdf_dict_puts("A", pdf.pdf_new_action_from_link(destination))
 
 
 def _grading_page(packet, batch, sid, count, questions, identity_stamp):
@@ -449,8 +468,10 @@ def create_packet(
     batch = uuid.uuid4().hex[:16]
     with pymupdf.open() as packet, pymupdf.open() as index_pdf, pymupdf.open() as stamps:
         entries = []
+        first_pages = []
         stamp_pages = _identity_stamps(stamps, submissions, show_student_names, show_student_numbers)
         for sid, (folder, paths) in enumerate(submissions, 1):
+            first_pages.append(len(packet))
             identity_stamp = stamps[stamp_pages[sid]] if sid in stamp_pages else None
             files = []
             for file_number, path in enumerate(paths, 1):
@@ -473,8 +494,9 @@ def create_packet(
                                   page_scales, identity_stamp)
             entries.append((sid, folder, files))
             _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)
-        _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
+        navigation = _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
         packet.insert_pdf(index_pdf, start_at=0)
+        _link_submissions(packet, navigation, first_pages, len(index_pdf))
         packet.set_page_labels([{"startpage": 0, "prefix": "", "style": "D", "firstpagenum": 1}])
         packet.set_metadata({"title": "MoodleMeld marking packet", "creator": "MoodleMeld"})
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:

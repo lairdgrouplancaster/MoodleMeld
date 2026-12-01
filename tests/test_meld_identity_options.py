@@ -21,6 +21,11 @@ def test_visible_moodle_identities_and_recovery(tmp_path, names, numbers):
     meld(root, [("Q1", 10)], packet, show_student_names=names, show_student_numbers=numbers)
     with pymupdf.open(packet) as doc:
         assert len(doc) == 4
+        (_, bookmark, _), = doc.get_toc()
+        if not names:
+            assert "Curie" not in bookmark and "Marie" not in bookmark
+        if not numbers:
+            assert "00456" not in bookmark
         for page in doc:
             text = page.get_text()
             assert ("Marie Curie" in text) == names

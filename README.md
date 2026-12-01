@@ -4,7 +4,7 @@ Mark a whole Moodle assignment in one PDF. MoodleMeld puts a marking sheet after
 
 **[Download MoodleMeld for Windows (64-bit)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld.exe)** · [Release notes](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest)
 
-Double-click `MoodleMeld.exe` to start. It includes Python and processes the files on your computer.
+The Windows executable includes Python and processes the files on your computer. You can [verify the download](#verify-the-windows-download) before double-clicking `MoodleMeld.exe`, or [run from source](#run-from-source).
 
 ![MoodleMeld on Windows. The left side shows Assignment 1.zip with student numbers enabled, Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
 
@@ -12,7 +12,7 @@ Double-click `MoodleMeld.exe` to start. It includes Python and processes the fil
 
 1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try the workflow with sample PDFs, [download the sample ZIP](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/Sample%20data.zip).
 2. **Meld.** Drop the ZIP onto the left side of MoodleMeld, or click there to browse. For this example, set **Q1** to **10** and **Q2** to **5**. You can rename questions or use **+** to add another. Leave **Show student numbers** ticked to include the Moodle number on each marking sheet, or untick it to hide the number. Click **Meld…** and save the PDF as `Assignment 1 marking.pdf`.
-3. **Mark the PDF.** Open it in Adobe Acrobat Reader on Windows or Preview on iPad. Annotate the work as usual. On the first student's marking sheet, enter **7** for Q1 and **4** for Q2, then type “Show the units in your final answer” in **Feedback**. Complete each student's sheet and save an editable copy as `Assignment 1 marked.pdf`. On iPad, use Form Fill for the boxes and Markup for handwritten annotations.
+3. **Mark the PDF.** Open it in Adobe Acrobat Reader on Windows or Preview on iPad. Select a submission on the cover to jump to its first page. You can also open the PDF's bookmarks and choose a submission there. Each submission has one bookmark, even if it contains several files. Annotate the work as usual. On the first student's marking sheet, enter **7** for Q1 and **4** for Q2, then type “Show the units in your final answer” in **Feedback**. Complete each student's sheet and save an editable copy as `Assignment 1 marked.pdf`. On iPad, use Form Fill for the boxes and Markup for handwritten annotations.
 4. **Unmeld.** Drop the saved PDF onto the right side. Leave **Zip unmelded folder** ticked for Moodle. To sign the returned marking sheets, tick **Show marker initials** and enter your initials. Click **Unmeld…**, confirm any scores the app flags, and choose where to create the feedback folder.
 
 Open the first student's returned PDF. Its final marking sheet shows **7/10**, **4/5**, **11/15** in total, and your written feedback. If a student submitted several PDFs, each gets a copy of that student's sheet.
@@ -34,18 +34,49 @@ The ZIP contains just the student folders and feedback PDFs. Record the grades i
 - **Score checks.** Each field shows its maximum. If a score is missing, out of range, or unreadable after an editor flattens the form, MoodleMeld displays the sheet for review before exporting. Saving the editable PDF also preserves feedback that extends beyond the visible text box.
 - **Input limits.** Use one folder per student with up to eight submitted PDFs per folder and up to twelve questions. Submission pages are scaled to A4 width and keep their original proportions.
 
-## Run from source
+## Verify the Windows download
 
-From the repository root, with Python 3.11 or later and Tk installed, run the following commands.
+MoodleMeld's Windows releases are unsigned. Windows may display “Unknown publisher”. You can check that your downloaded file matches the exact copy published by this GitHub repository.
 
-```shell
-python -m pip install -r prototype/requirements.txt
-python MarkingPrototype.py
-```
-
-To run the tests, install `pytest` and run `python -m pytest tests`. To build the standalone executable on Windows, run the following in the same environment. The result is `dist/MoodleMeld.exe`.
+1. Find the release you downloaded and note its tag (for example, `v1.1.0`). If you're unsure which release you have, download `MoodleMeld.exe` from the release you want to check. [MoodleMeld releases](https://github.com/lairdgrouplancaster/MoodleMeld/releases)
+2. Open PowerShell in the folder containing `MoodleMeld.exe`. Paste the following block and enter the tag when prompted. It compares the file's SHA-256 checksum with GitHub's checksum for that release.
 
 ```powershell
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --onefile --windowed --name MoodleMeld --icon MoodleMeld.ico --version-file packaging/windows-version.txt --collect-all tkinterdnd2 MarkingPrototype.py
+& {
+    $tag = Read-Host 'Enter the MoodleMeld release tag'
+    $url = "https://api.github.com/repos/lairdgrouplancaster/MoodleMeld/releases/tags/$tag"
+    $release = Invoke-RestMethod -Uri $url -ErrorAction Stop
+    $asset = $release.assets | Where-Object name -eq 'MoodleMeld.exe'
+    $hash = (Get-FileHash -LiteralPath .\MoodleMeld.exe -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($asset.digest -ne "sha256:$hash") { throw "Could not verify MoodleMeld.exe for $tag." }
+    "Verified: MoodleMeld.exe matches the official $tag download."
+}
 ```
+
+A match confirms that you have the bytes published in that release. This check relies on your trust in the GitHub repository. If verification fails, check the tag and download a fresh copy before running the file.
+
+## Run from source
+
+1. Choose your version and download **Source code (zip)** under **Assets** on its [GitHub release page](https://github.com/lairdgrouplancaster/MoodleMeld/releases).
+2. Extract the ZIP. Open PowerShell in the extracted folder containing `MarkingPrototype.py`.
+3. With 64-bit Python 3.11 and Tk installed on Windows, run these commands to create a virtual environment, install the project's dependencies, and start MoodleMeld.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r prototype/requirements.txt
+.\.venv\Scripts\python.exe MarkingPrototype.py
+```
+
+On macOS or Linux with Python 3.11 and Tk installed, create the environment with `python3.11 -m venv .venv` and use `.venv/bin/python` for the remaining Python commands.
+
+### Rebuild the Windows executable
+
+After setting up the environment above, close MoodleMeld. From the same PowerShell window, run the tests and build the app.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest pyinstaller
+.\.venv\Scripts\python.exe -m pytest tests
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --name MoodleMeld --icon MoodleMeld.ico --version-file packaging/windows-version.txt --collect-all tkinterdnd2 MarkingPrototype.py
+```
+
+Open `dist\MoodleMeld.exe` to run your build. Python, PyInstaller and dependency versions can affect the generated executable, so your build's checksum may differ from the published download.

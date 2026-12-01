@@ -519,19 +519,45 @@ def test_student_details(folder, identity):
     assert _student_details(folder) == identity
 
 
-def test_shared_index_continues_onto_another_page_for_a_large_cohort(tmp_path):
+def test_large_cohort_cover_navigation_and_recovery(tmp_path):
     source = tmp_path / "Essay.pdf"
+    appendix = tmp_path / "Appendix.pdf"
     with pymupdf.open() as doc:
         doc.new_page()
         doc.save(source)
+        doc.new_page()
+        doc.save(appendix)
     folders = [f"Surname Given_{sid:04d}_assignsubmission" for sid in range(1, 46)]
     packet = tmp_path / "cohort.pdf"
-    create_packet([(folder, [source]) for folder in folders], QUESTIONS, packet)
-    assert [s.folder for s in inspect_packet(packet).students] == folders
+    submissions = [(folder, [source]) for folder in folders]
+    submissions[0] = (folders[0], [source, appendix])
+    create_packet(submissions, QUESTIONS, packet)
+    students = inspect_packet(packet).students
+    assert [s.folder for s in students] == folders
+    first_pages = [s.files[source.name][0] for s in students]
     damaged = tmp_path / "missing-cover.pdf"
     with pymupdf.open(packet) as doc:
-        covers = len(doc) - 2 * len(folders)
+        covers = first_pages[0]
         assert 1 < covers < 5
+        bookmarks = doc.get_toc()
+        assert [(level, page - 1) for level, title, page in bookmarks] == [(1, p) for p in first_pages]
+        for student, (_, title, _) in zip(students, bookmarks, strict=True):
+            assert f"S{student.sid:03d}" in title
+
+        # A click directly on each printed submission reference opens its first page.
+        linked = []
+        for cover in doc.pages(0, covers):
+            links = cover.get_links()
+            assert links and all(link["kind"] == pymupdf.LINK_GOTO for link in links)
+            targets = set()
+            for student, first_page in zip(students, first_pages, strict=True):
+                for box in cover.search_for(f"S{student.sid:03d}"):
+                    centre = (box.tl + box.br) / 2
+                    assert [link["page"] for link in links if centre in link["from"]] == [first_page]
+                    linked.append(student.sid)
+                    targets.add(first_page)
+            assert {link["page"] for link in links} == targets
+        assert linked == [s.sid for s in students]
         doc.delete_page(covers - 1)
         doc.save(damaged)
     with pytest.raises(ValueError, match="Missing"):

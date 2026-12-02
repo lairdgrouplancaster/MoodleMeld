@@ -215,6 +215,7 @@ class App:
         self.file_icons = file_type_icons(root)
         self.show_student_names = tk.BooleanVar(root, False)
         self.show_student_numbers = tk.BooleanVar(root, True)
+        self.annotation_only = tk.BooleanVar(root, False)
         self.show_marker_initials = tk.BooleanVar(root, False)
         self.marker_initials = tk.StringVar(root)
         self.zip_feedback = tk.BooleanVar(root, True)
@@ -261,23 +262,26 @@ class App:
         self.checkbutton(meld_options, "Show student numbers", self.show_student_numbers,
                          "Print the Moodle participant number from each submission folder.").grid(
             row=1, column=0, sticky="w")
+        self.checkbutton(meld_options, "Annotation-only marking", self.annotation_only,
+                         "Create a PDF for annotations only, without questions or marking sheets.",
+                         command=self.update_marking_mode).grid(row=2, column=0, sticky="w")
 
         return_options = ttk.Frame(right)
         return_options.grid(row=1, column=0, sticky="w", pady=(10, 0))
         self.checkbutton(return_options, "Show marker initials", self.show_marker_initials,
-                         "Print your initials beside the total on each returned marking sheet.",
+                         "Print your initials beside the total, or on the first page for annotation-only marking.",
                          command=self.update_initials_state).grid(row=0, column=0, sticky="w")
         self.initials_entry = ttk.Entry(return_options, width=8, textvariable=self.marker_initials)
         self.initials_entry.grid(row=0, column=1, sticky="w", padx=(6, 0))
-        self.tooltips.attach(self.initials_entry, "Enter the initials to print on returned marking sheets.")
+        self.tooltips.attach(self.initials_entry, "Enter the initials to print on each returned PDF.")
         self.update_initials_state()
         self.checkbutton(return_options, "Zip unmelded folder", self.zip_feedback,
                          "Also create Feedback.zip for uploading to Moodle.").grid(row=1, column=0, columnspan=2, sticky="w")
 
-        ttk.Label(right, text="Enter scores and optional feedback on each marking sheet, then save the PDF.",
+        ttk.Label(right, text="Save the PDF with your annotations and any scores before unmelding.",
                   wraplength=240).grid(row=2, column=0, sticky="w", pady=(12, 0))
-        ttk.Label(left, text="Questions", font=("TkDefaultFont", 11, "bold")).grid(
-            row=2, column=0, sticky="w", pady=(12, 0))
+        self.questions_heading = ttk.Label(left, text="Questions", font=("TkDefaultFont", 11, "bold"))
+        self.questions_heading.grid(row=2, column=0, sticky="w", pady=(12, 0))
         self.list_frame, self.list_rows, self.question_canvas = scrolling_rows(
             left, 120, self.tooltips, "Scroll through the questions.")
         self.list_frame.grid(row=3, column=0, sticky="nsew", pady=(4, 8))
@@ -287,9 +291,9 @@ class App:
         self.add_button = self.button(self.list_rows, "+", self.add_question, "Add a question to the marking sheet.", width=2)
         self.add_question("Q1", "10")
         self.add_question("Q2", "5")
-        self.button(left, "Meld…", self.start_meld, "Combine submissions and save a fillable marking PDF.").grid(
+        self.button(left, "Meld…", self.start_meld, "Combine the submissions into one PDF for marking.").grid(
             row=4, column=0, sticky="ew")
-        self.button(right, "Unmeld…", self.start_unmeld, "Save each student's feedback PDF and the marks spreadsheet.").grid(
+        self.button(right, "Unmeld…", self.start_unmeld, "Return each student's PDFs and export any scores.").grid(
             row=4, column=0, sticky="ew")
         self.status = tk.StringVar()
         ttk.Label(root, textvariable=self.status, anchor="w", wraplength=700).grid(
@@ -314,6 +318,13 @@ class App:
     def update_initials_state(self):
         enabled = self.show_marker_initials.get() and not self.busy
         self.initials_entry.state(["!disabled" if enabled else "disabled"])
+
+    def update_marking_mode(self):
+        for widget in (self.questions_heading, self.list_frame):
+            if self.annotation_only.get():
+                widget.grid_remove()
+            else:
+                widget.grid()
 
     def register_drop(self, widget, is_source):
         widget.drop_target_register(DND_FILES)
@@ -449,7 +460,7 @@ class App:
             messagebox.showinfo("Meld submissions", "Choose a Moodle folder or ZIP first.", parent=self.root)
             return
         try:
-            questions = self.get_questions()
+            questions = [] if self.annotation_only.get() else self.get_questions()
         except ValueError as exc:
             messagebox.showerror("Check questions", str(exc), parent=self.root)
             return
@@ -476,11 +487,13 @@ class App:
         if self.pdf is not None:
             pdf = self.pdf
             zip_feedback = self.zip_feedback.get()
-            self.run("Checking pages and marks…", lambda: inspect_packet(pdf),
+            self.run("Checking the marked PDF…", lambda: inspect_packet(pdf),
                      lambda packet: self.review(pdf, packet, initials, zip_feedback))
 
     def review(self, pdf, packet, initials, zip_feedback):
-        if any(any(s.issues) or None in s.scores for s in packet.students):
+        if not packet.questions:
+            scores = {}
+        elif any(any(s.issues) or None in s.scores for s in packet.students):
             dialog = GradeReview(self.root, pdf, packet)
             self.root.wait_window(dialog)
             scores = dialog.result
@@ -493,9 +506,10 @@ class App:
         )
         if parent:
             destination = next_feedback_folder(Path(parent), pdf.stem)
-            self.run("Saving feedback and marks…", lambda: export_packet(pdf, packet, scores, destination,
-                                                                        marker_initials=initials, zip_feedback=zip_feedback),
-                     lambda result: self.finished("Feedback and marks saved", destination))
+            self.run("Saving feedback…", lambda: export_packet(pdf, packet, scores, destination,
+                                                               marker_initials=initials, zip_feedback=zip_feedback),
+                     lambda result: self.finished("Feedback and marks saved" if packet.questions else "Feedback saved",
+                                                  destination))
 
     def finished(self, title, destination):
         self.status.set(str(destination))

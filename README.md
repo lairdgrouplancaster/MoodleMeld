@@ -1,6 +1,6 @@
 # MoodleMeld
 
-Mark a whole Moodle assignment in one PDF. MoodleMeld puts a marking sheet after each student's work, then returns the annotated PDFs to their original student folders and collects the scores in a spreadsheet.
+Mark a whole Moodle assignment in one PDF and return the annotated files to their original student folders. Choose annotation-only marking to give feedback directly on the pages. For scored assignments, MoodleMeld also adds a marking sheet after each student's work and collects the scores in a spreadsheet.
 
 **Download MoodleMeld** · [Windows (64-bit)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld.exe) · [Mac (Apple silicon)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld-macOS-Apple-Silicon.zip) · [Mac (Intel)](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest/download/MoodleMeld-macOS-Intel.zip) · [Release notes](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest)
 
@@ -10,7 +10,13 @@ On a Mac, choose the ZIP for the chip listed under **Apple menu → About This M
 
 ![MoodleMeld on Windows. The left side shows Assignment 1.zip with student numbers enabled, Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
 
-## Mark your first assignment
+## Mark with annotations only
+
+Drop the Moodle submissions ZIP or folder on the left, tick **Annotation-only marking** and click **Meld…**. The PDF contains a clickable cover and the submissions. Write, highlight or comment directly on the pages in your PDF editor and save the marked copy.
+
+Drop that copy on the right and click **Unmeld…**. MoodleMeld reads the mode from the PDF and returns each annotated file in its student's folder. Leave **Zip unmelded folder** ticked for a Moodle upload ZIP. If you select **Show marker initials**, your initials appear on the first page of each returned file. This mode skips marking sheets, score review and the marks spreadsheet.
+
+## Mark an assignment with scores
 
 1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try the workflow with sample PDFs, [download the sample ZIP](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/Sample%20data.zip).
 2. **Meld.** Drop the ZIP onto the left side of MoodleMeld, or click there to browse. For this example, set **Q1** to **10** and **Q2** to **5**. You can rename questions or use **+** to add another. Leave **Show student numbers** ticked to include the Moodle number on each marking sheet, or untick it to hide the number. Click **Meld…** and save the PDF as `Assignment 1 marking.pdf`.
@@ -25,7 +31,7 @@ Open the first student's returned PDF. Its final marking sheet shows **7/10**, *
 | --- | --- |
 | `Feedback.zip` | Upload this ZIP to the **same Moodle assignment** using **Upload multiple feedback files in a zip**. Check the student and file matches in Moodle's preview, then confirm. |
 | `Feedback/` | Open a student's folder here to inspect the individual PDFs before returning them. |
-| `Marks.xlsx` | Keep this as your marks record. Each row contains **First name**, **Last name**, **ID number**, the question scores, the total and the original Moodle submission folder. The ID comes from the Moodle folder name. |
+| `Marks.xlsx` (scored assignments) | Keep this as your marks record. Each row contains **First name**, **Last name**, **ID number**, the question scores, the total and the original Moodle submission folder. The ID comes from the Moodle folder name. |
 
 The ZIP contains just the student folders and feedback PDFs. Record the grades in Moodle separately. For the bulk-upload steps, see [Moodle's assignment grading guide](https://docs.moodle.org/501/en/Assignment_grading_%28tutorial%29).
 

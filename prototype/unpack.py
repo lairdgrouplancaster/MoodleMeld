@@ -7,6 +7,7 @@ import re
 import unicodedata
 import zlib
 from collections import defaultdict
+from contextlib import nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path, PureWindowsPath
@@ -15,7 +16,7 @@ import pymupdf
 import zxingcpp
 from PIL import Image
 
-from .feedback_sheet import make_feedback_sheet
+from .feedback_sheet import add_marker_footer, make_feedback_sheet
 from .page_codes import read_compact_page_id
 from .pdf_pages import append_pages
 
@@ -25,7 +26,7 @@ class Student:
     sid: int
     folder: str
     files: dict[str, list[int]]
-    grade_page: int  # Physical, zero-based page in the marked copy
+    grade_page: int | None  # Physical, zero-based page in the marked copy, if scored
     scores: list[float | None]
     issues: list[str | None]
 
@@ -157,6 +158,8 @@ def _index_files(folder, entries, limit):
 
 
 def _index_questions(entries):
+    if entries == []:
+        return []  # An empty scheme in the printed index identifies annotation-only packets.
     questions = []
     labels = set()
     for question, maximum in _pairs(entries, "marking scheme"):
@@ -359,7 +362,8 @@ def inspect_packet(pdf: Path) -> Packet:
         if cover_sheets != set(range(1, len(cover_sheets) + 1)):
             raise ValueError("The PDF is missing a page of the printed index.")
         count, _, _, questions = next(iter(indexes.values()))
-        reachable, duplicates = _field_tree(doc)
+        if questions:
+            reachable, duplicates = _field_tree(doc)
         students, folders = [], set()
         for sid in range(1, count + 1):
             if sid not in indexes:
@@ -371,9 +375,13 @@ def inspect_packet(pdf: Path) -> Packet:
             if key in folders:
                 raise ValueError(f"Two submissions have the same output folder {folder!r}.")
             folders.add(key)
-            if sid not in grades:
-                raise ValueError(f"Missing marking sheet for {folder!r}.")
-            grade_page = grades.pop(sid)
+            grade_page = None
+            scores, issues = [], []
+            if questions:
+                if sid not in grades:
+                    raise ValueError(f"Missing marking sheet for {folder!r}.")
+                grade_page = grades.pop(sid)
+                scores, issues = _read_grades(doc[grade_page], sid, questions, reachable, duplicates)
             file_pages = {}
             for file_no, (name, page_count) in enumerate(files, 1):
                 order = []
@@ -383,14 +391,13 @@ def inspect_packet(pdf: Path) -> Packet:
                         raise ValueError(f"Missing page {number} of {page_count} in {folder}/{name}.")
                     order.append(pages.pop(identity))
                 file_pages[name] = order
-            scores, issues = _read_grades(doc[grade_page], sid, questions, reachable, duplicates)
             students.append(Student(sid, folder, file_pages, grade_page, scores, issues))
         if indexes or grades or pages:
             raise ValueError("The PDF contains additional pages absent from its printed indexes.")
     return Packet(pdf, digest, questions, students)
 
 
-def _write_submission(source, order, sheet, target):
+def _write_submission(source, order, sheet, target, marker_initials):
     with pymupdf.open() as output:
         # Copy adjacent pages together to retain links within the source file.
         # Reordered packets can require more than one copy range.
@@ -401,7 +408,10 @@ def _write_submission(source, order, sheet, target):
                 first = number
             last = number
         append_pages(output, source, first, last)
-        output.insert_pdf(sheet, links=False, widgets=False)
+        if sheet is not None:
+            output.insert_pdf(sheet, links=False, widgets=False)
+        elif marker_initials:
+            add_marker_footer(output[0], marker_initials)
         output.save(target, garbage=4, deflate=True)
 
 
@@ -420,10 +430,12 @@ def export_pdfs(
         for student in packet.students:
             folder = destination / student.folder
             folder.mkdir()
-            with make_feedback_sheet(source, student, packet.questions, scores[student.sid],
-                                     marker_initials=marker_initials) as sheet:
+            feedback_sheet = (make_feedback_sheet(source, student, packet.questions, scores[student.sid],
+                                                  marker_initials=marker_initials)
+                              if packet.questions else nullcontext(None))
+            with feedback_sheet as sheet:
                 for name, order in student.files.items():
                     target = folder / name
                     if target.exists():
                         raise ValueError(f"Filename collision while restoring {target}.")
-                    _write_submission(source, order, sheet, target)
+                    _write_submission(source, order, sheet, target, marker_initials)

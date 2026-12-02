@@ -161,6 +161,14 @@ def _place_results(page, panel, top):
     return top + height
 
 
+def add_marker_footer(page, marker_initials):
+    """Add space for the marker's initials below the first annotated page."""
+    with pymupdf.open() as panel:
+        footer = panel.new_page(width=_WIDTH, height=22)
+        _fit_text(footer, (8, 3, _WIDTH - 8, 20), f"Marked by {marker_initials}", 10)
+        _place_results(page, panel, page.rect.height)
+
+
 def make_feedback_sheet(source, student, questions, scores, *, marker_initials=""):
     """Return the student's marking sheet, including any feedback continuation pages."""
     sheet = pymupdf.open()

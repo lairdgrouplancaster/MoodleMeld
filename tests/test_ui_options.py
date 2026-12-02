@@ -57,7 +57,8 @@ def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, 
     source = tmp_path / "Marked.pdf"
     source.touch()
     app.select(source, False)
-    inspect = Mock(return_value=SimpleNamespace(students=[SimpleNamespace(sid=1, scores=[4], issues=[None])]))
+    packet = SimpleNamespace(questions=[("Q1", 5)], students=[SimpleNamespace(sid=1, scores=[4], issues=[None])])
+    inspect = Mock(return_value=packet)
     export = Mock()
     error = Mock()
     monkeypatch.setattr(ui, "inspect_packet", inspect)
@@ -66,6 +67,7 @@ def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, 
     monkeypatch.setattr(ui.filedialog, "askdirectory", lambda **kwargs: str(tmp_path))
     initials = control(app, "Show marker initials")
     submit = control(app, "Unmeld…")
+    control(app, "Annotation-only marking").invoke()  # Applies only to a new meld.
 
     assert app.initials_entry.instate(["disabled"])
     initials.invoke()
@@ -87,6 +89,40 @@ def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, 
         call(*args, marker_initials="MK", zip_feedback=True),
         call(*args, marker_initials="", zip_feedback=False),
     ]
+
+
+def test_annotation_only_meld_hides_questions_and_preserves_drafts(app, tmp_path, monkeypatch):
+    app.select(tmp_path, True)
+    output = tmp_path / "marking.pdf"
+    monkeypatch.setattr(ui.filedialog, "asksaveasfilename", lambda **kwargs: str(output))
+    meld = Mock()
+    monkeypatch.setattr(ui, "meld", meld)
+    toggle = control(app, "Annotation-only marking")
+    assert toggle.instate(["!selected"])
+    app.add_question("Working")
+    toggle.invoke()
+    assert not app.list_frame.winfo_manager()
+    control(app, "Meld…").invoke()
+    meld.assert_called_once_with(tmp_path, [], output, show_student_names=False, show_student_numbers=True)
+    toggle.invoke()
+    assert app.list_frame.winfo_manager() == "grid"
+    app.questions[-1][1].insert(0, "3")
+    assert app.get_questions() == [("Q1", 10), ("Q2", 5), ("Working", 3)]
+
+
+def test_unmeld_annotation_only_packet_bypasses_scores(app, tmp_path, monkeypatch):
+    source = tmp_path / "Annotated.pdf"
+    source.touch()
+    app.select(source, False)
+    packet = SimpleNamespace(questions=[], students=[SimpleNamespace(sid=1)])
+    monkeypatch.setattr(ui, "inspect_packet", lambda pdf: packet)
+    export = Mock()
+    monkeypatch.setattr(ui, "export_packet", export)
+    monkeypatch.setattr(ui.filedialog, "askdirectory", lambda **kwargs: str(tmp_path))
+    control(app, "Unmeld…").invoke()
+    destination = tmp_path / "Annotated feedback"
+    export.assert_called_once_with(source, packet, {}, destination, marker_initials="", zip_feedback=True)
+    app.finished.assert_called_once_with("Feedback saved", destination)
 
 
 def test_selected_input_icons_follow_the_file_type(app, tmp_path):

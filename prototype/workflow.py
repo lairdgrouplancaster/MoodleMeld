@@ -117,7 +117,7 @@ def _write_workbook(packet: Packet, scores: dict[int, list[float]], path: Path) 
         sheet.autofilter(0, 0, len(packet.students), folder_col)
 
 
-def _publish_feedback(stage: Path, destination: Path, zip_feedback: bool) -> None:
+def _publish_feedback(stage: Path, destination: Path) -> None:
     """Copy completed outputs into a new folder, including on synced drives."""
     destination.mkdir()
     created_dirs = [destination]
@@ -137,10 +137,10 @@ def _publish_feedback(stage: Path, destination: Path, zip_feedback: bool) -> Non
     try:
         # Put the Moodle upload last. A sync client can hold an entire
         # populated directory open even while it allows individual file writes.
-        for name in ("Feedback", "Marks.xlsx"):
-            copy_new(stage / name, destination / name)
-        if zip_feedback:
-            copy_new(stage / "Feedback.zip", destination / "Feedback.zip")
+        copy_new(stage / "Feedback", destination / "Feedback")
+        for name in ("Marks.xlsx", "Feedback.zip"):
+            if (stage / name).is_file():
+                copy_new(stage / name, destination / name)
     except BaseException:
         # Another process may have added files to the new folder meanwhile.
         # Remove only our own files, and directories that are still empty.
@@ -153,14 +153,7 @@ def _publish_feedback(stage: Path, destination: Path, zip_feedback: bool) -> Non
         raise
 
 
-def export_packet(
-    pdf: Path, packet: Packet, scores: dict[int, list[float]], destination: Path,
-    *, marker_initials: str = "", zip_feedback: bool = True,
-) -> None:
-    if pdf.resolve() != packet.pdf.resolve():
-        raise ValueError("Choose the same PDF that you reviewed.")
-    if destination.exists():
-        raise FileExistsError(f"Choose a new output folder. {destination.name} already exists.")
+def _validate_scores(packet: Packet, scores: dict[int, list[float]]) -> None:
     if scores.keys() != {student.sid for student in packet.students}:
         raise ValueError("Review the marks for every submission.")
     for student in packet.students:
@@ -171,6 +164,18 @@ def export_packet(
             if isinstance(value, bool) or not isinstance(value, (float, int)) or not 0 <= value <= limit:
                 raise ValueError(f"{student.folder}, {question}: enter a number between 0 and {limit:g}.")
 
+
+def export_packet(
+    pdf: Path, packet: Packet, scores: dict[int, list[float]], destination: Path,
+    *, marker_initials: str = "", zip_feedback: bool = True,
+) -> None:
+    if pdf.resolve() != packet.pdf.resolve():
+        raise ValueError("Choose the same PDF that you reviewed.")
+    if destination.exists():
+        raise FileExistsError(f"Choose a new output folder. {destination.name} already exists.")
+    if packet.questions or scores:
+        _validate_scores(packet, scores)
+
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         stage = Path(work)
         feedback = stage / "Feedback"
@@ -179,5 +184,6 @@ def export_packet(
             with ZipFile(stage / "Feedback.zip", "x", ZIP_DEFLATED) as archive:
                 for file in feedback.glob("*/*"):
                     archive.write(file, file.relative_to(feedback))
-        _write_workbook(packet, scores, stage / "Marks.xlsx")
-        _publish_feedback(stage, destination, zip_feedback)
+        if packet.questions:
+            _write_workbook(packet, scores, stage / "Marks.xlsx")
+        _publish_feedback(stage, destination)

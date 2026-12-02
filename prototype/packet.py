@@ -182,7 +182,8 @@ def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_nu
         if len(sheets) > 1:
             summary += f"   ·   Index page {sheet} of {len(sheets)}"
         _text(page, 28, 68, summary, 10)
-        _text(page, 28, 86, "Maximum marks", 9.5, color=TEAL, bold=True)
+        _text(page, 28, 86, "Maximum marks" if questions else "Annotation-only marking", 9.5,
+              color=TEAL, bold=True)
         _draw_cell(page, 28, 88, 388, rubric_lines)
         _qr(page, record, size, inset=8)
         page.draw_rect((24, y, 571, y + 19), color=None, fill=ROW_FILL)
@@ -426,8 +427,8 @@ def _tag_page(packet, index, batch, sid, file_number, page_number, page_count, p
 def _validate_inputs(submissions, questions):
     if not submissions:
         raise ValueError("Choose at least one Moodle submission.")
-    if not 1 <= len(questions) <= 12:
-        raise ValueError("The prototype marking sheet supports 1 to 12 questions.")
+    if len(questions) > 12:
+        raise ValueError("The marking sheet supports up to 12 questions.")
     for label, maximum in questions:
         if not isinstance(label, str) or not label.strip():
             raise ValueError("Give each question a name.")
@@ -493,7 +494,8 @@ def create_packet(
                         _tag_page(packet, start + offset, batch, sid, file_number, offset + 1, count,
                                   page_scales, identity_stamp)
             entries.append((sid, folder, files))
-            _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)
+            if questions:
+                _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)
         navigation = _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
         packet.insert_pdf(index_pdf, start_at=0)
         _link_submissions(packet, navigation, first_pages, len(index_pdf))

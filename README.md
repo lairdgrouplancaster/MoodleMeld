@@ -29,6 +29,8 @@ Open the first student's returned PDF. Its final marking sheet shows **7/10**, *
 
 ## Return the feedback
 
+Replies to PDF comments stay attached to their original comments on the returned submissions and marking sheets, including replies added by a second marker.
+
 | Output | What to do with it |
 | --- | --- |
 | `Feedback.zip` | Upload this ZIP to the **same Moodle assignment** using **Upload multiple feedback files in a zip**. Check the student and file matches in Moodle's preview, then confirm. |

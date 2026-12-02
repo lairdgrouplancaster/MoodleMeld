@@ -425,7 +425,7 @@ def _write_submission(source, order, sheet, target, marker_initials):
             last = number
         append_pages(output, source, first, last)
         if sheet is not None:
-            output.insert_pdf(sheet, links=False, widgets=False)
+            append_pages(output, sheet, 0, len(sheet) - 1, links=False, widgets=False)
         elif marker_initials:
             add_marker_footer(output[0], marker_initials)
         output.save(target, garbage=4, deflate=True)

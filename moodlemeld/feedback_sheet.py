@@ -6,6 +6,7 @@ import pymupdf
 
 from .marking_layout import MARKING_PROMPT, total_top
 from .marks import format_mark, sum_marks
+from .pdf_pages import append_pages
 
 
 _WIDTH = 595.0
@@ -173,8 +174,7 @@ def make_feedback_sheet(source, student, questions, scores, *, marker_initials="
     """Return the student's marking sheet, including any feedback continuation pages."""
     sheet = pymupdf.open()
     try:
-        sheet.insert_pdf(source, from_page=student.grade_page, to_page=student.grade_page,
-                         links=False, annots=True, widgets=True)
+        append_pages(sheet, source, student.grade_page, student.grade_page, links=False)
         show_rows, feedback = _confirm_fields(sheet, student, scores)
         _remove_entry_instruction(sheet[0])
         if feedback:

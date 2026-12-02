@@ -341,8 +341,8 @@ class App:
                   foreground=[("disabled", style.lookup("TLabel", "foreground", ("disabled",)) or "#767676")])
         style.configure("Action.TButton", anchor="center", padding=(10, 4))
         self.down_arrow, self.right_arrow = action_arrows(root, style.lookup("TButton", "foreground") or "black")
-        left = ttk.LabelFrame(root, text="Meld submitted work", padding=(14, 8), style="Pane.TLabelframe")
-        right = ttk.LabelFrame(root, text="Unmeld marked work", padding=(14, 8), style="Pane.TLabelframe")
+        left = ttk.LabelFrame(root, text="Meld submitted work", labelanchor="n", padding=(14, 8), style="Pane.TLabelframe")
+        right = ttk.LabelFrame(root, text="Unmeld marked work", labelanchor="n", padding=(14, 8), style="Pane.TLabelframe")
         left.grid(row=0, column=0, padx=(14, 6), pady=(10, 4), sticky="nsew")
         right.grid(row=0, column=1, padx=(6, 14), pady=(10, 4), sticky="nsew")
         self.source_zone = DropField(

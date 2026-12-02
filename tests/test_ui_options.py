@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 from threading import Event
-from time import monotonic, sleep
 from unittest.mock import Mock, call
 
 import pytest
@@ -28,7 +27,11 @@ def app(monkeypatch):
     try:
         yield window
     finally:
-        window.close()
+        # Even a failed test can leave a job flagged busy. Tear down directly
+        # so the production close-confirmation dialog never blocks a test runner.
+        window.executor.shutdown(wait=True, cancel_futures=True)
+        window.tooltips.hide()
+        root.destroy()
 
 
 def control(app, caption):
@@ -220,30 +223,38 @@ def test_no_eligible_pdfs_stops_and_unknown_names_do_not_prompt(app, tmp_path, m
 
 
 def test_progress_is_shown_during_background_work_and_completion_actions_open(app, tmp_path, monkeypatch):
+    reported = Event()
     release = Event()
+    polls = []
+    # Drive this task's own main-thread callbacks instead of dispatching native
+    # window events belonging to this or any previously withdrawn test window.
+    monkeypatch.setattr(app.root, "after", lambda delay, callback: polls.append(callback))
+    error = Mock()
+    monkeypatch.setattr(ui.messagebox, "showerror", error)
+
     def task(report):
         report("Checking page 2 of 5", 2, 5)
-        assert release.wait(5)
+        reported.set()
+        release.wait()
         return tmp_path
 
     def complete(folder):
         ui.App.finished(app, "Feedback saved for 1 submission.", folder, ("Example warning",))
 
-    def wait_until(condition):
-        deadline = monotonic() + 4
-        while not condition():
-            assert monotonic() < deadline
-            app.root.update()
-            sleep(.01)
-
     ui.App.run(app, "Checking…", task, complete)
     try:
         assert app.indeterminate
-        wait_until(lambda: app.status.get() == "Checking page 2 of 5")
+        assert reported.wait(5)
+        polls.pop(0)()
+        assert app.status.get() == "Checking page 2 of 5"
         assert app.progress_bar["maximum"] == 5 and app.progress_bar["value"] == 2
     finally:
         release.set()
-        wait_until(lambda: not app.busy)
+        # This executor has one worker, so this barrier runs after the task.
+        app.executor.submit(lambda: None).result(timeout=5)
+        polls.pop(0)()
+    error.assert_not_called()
+    assert not app.busy
     assert not app.progress_bar.winfo_manager()
     assert app.status.get() == "Feedback saved for 1 submission."
     assert app.folder_button.winfo_manager() and app.details_button.winfo_manager()

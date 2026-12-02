@@ -31,7 +31,8 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install -r prototype/requirements.txt 'pyinstaller>=6.16,<7' pytest
       - name: Test the marking workflow
-        run: .venv/bin/python -m pytest -q tests
+        timeout-minutes: 5
+        run: .venv/bin/python -u -m pytest -v -o faulthandler_timeout=45 tests
       - name: Build standalone app and create ZIP
         run: |
           .venv/bin/python -m PyInstaller --noconfirm packaging/macos.spec

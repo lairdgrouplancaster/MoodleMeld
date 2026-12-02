@@ -29,7 +29,7 @@ jobs:
       - name: Install requirements
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install -r prototype/requirements.txt 'pyinstaller>=6.16,<7' pytest
+          .venv/bin/python -m pip install -r requirements.txt 'pyinstaller>=6.16,<7' pytest
       - name: Test the marking workflow
         timeout-minutes: 5
         run: .venv/bin/python -u -m pytest -v -o faulthandler_timeout=45 tests

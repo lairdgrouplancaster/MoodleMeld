@@ -5,7 +5,7 @@ from zipfile import ZipFile
 import pymupdf
 import pytest
 
-from prototype.workflow import export_packet, inspect_packet, meld
+from moodlemeld.workflow import export_packet, inspect_packet, meld
 
 
 @pytest.fixture

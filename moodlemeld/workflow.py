@@ -12,12 +12,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import xlsxwriter
 
-from prototype.marks import format_mark, sum_marks
-from prototype.packet import create_packet
-from prototype.progress import ProgressCallback, report
-from prototype.student_identity import student_details as _student_details
-from prototype.submissions import SubmissionPlan, identity_warnings, scan_submissions
-from prototype.unpack import Packet, export_pdfs, inspect_packet
+from .marks import format_mark, sum_marks
+from .packet import create_packet
+from .progress import ProgressCallback, report
+from .student_identity import student_details as _student_details
+from .submissions import SubmissionPlan, identity_warnings, scan_submissions
+from .unpack import Packet, export_pdfs, inspect_packet
 
 
 def _check_replacement(destination: Path, confirmed: os.stat_result) -> None:
@@ -53,7 +53,7 @@ def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
         raise ValueError("No PDF submissions were found.")
     with TemporaryDirectory(dir=target.parent) as work:
         scratch = Path(work)
-        submissions = current.materialize(scratch / "inputs")
+        submissions = current.materialize(scratch / "inputs", progress=progress)
         if replace_existing is not None and source.is_dir():
             if any(os.path.samestat(path.stat(), replace_existing) for _, paths in submissions for path in paths):
                 raise ValueError("Choose an output separate from the original student PDFs.")

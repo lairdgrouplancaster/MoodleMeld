@@ -8,15 +8,19 @@ from pathlib import Path
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font, messagebox, ttk
 
 import pymupdf
 from PIL import Image, ImageTk
 
-from prototype.icons import file_type_icons, set_window_icon, set_windows_app_id
-from prototype.tooltips import Tooltips
-from prototype.warning_dialog import WarningDialog
-from prototype.workflow import export_packet, identity_warnings, inspect_packet, meld, scan_submissions
+from .drop_field import DropField, configure_drop_fields
+from .icons import down_arrow_icon, file_type_icons, set_window_icon, set_windows_app_id
+from .preferences import edit_thresholds, load_thresholds
+from .results import results_root, save_result
+from .submissions import inspect_submission_pdfs
+from .tooltips import Tooltips
+from .warning_dialog import WarningDialog
+from .workflow import export_packet, identity_warnings, inspect_packet, meld, scan_submissions
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -34,14 +38,10 @@ def score_value(text, maximum):
     return value
 
 
-def next_feedback_folder(parent, stem):
-    name = f"{stem} feedback"
-    destination = parent / name
-    suffix = 2
-    while destination.exists():
-        destination = parent / f"{name} ({suffix})"
-        suffix += 1
-    return destination
+def result_name(stem, suffix):
+    # Leave room for our suffix even on filesystems with a 255-byte name limit.
+    stem = stem.encode("utf-8")[:255 - len(suffix)].decode("utf-8", errors="ignore").rstrip(" .")
+    return (stem or "Assignment") + suffix
 
 
 def counted(number, noun):
@@ -213,6 +213,81 @@ class GradeReview(tk.Toplevel):
         super().destroy()
 
 
+def open_saved_path(path, parent):
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+    except OSError as exc:
+        messagebox.showerror("Open saved output", f"{path}\n{exc}", parent=parent)
+
+
+def show_filename(widget, path, hint=""):
+    """Fit a filename on one line, keeping both ends visible as the pane resizes."""
+    if path is None:
+        return
+    name = " ".join((path.name or str(path)).splitlines())
+    width = widget.winfo_width()
+    if width > 1:  # Tk reports one pixel until the window has been laid out.
+        available = width - widget.winfo_pixels("36p")  # File icon, padding and border.
+        measure = font.nametofont("TkDefaultFont", root=widget).measure
+        if measure(name) > available:
+            best = "…"
+            low, high = 1, len(name) - 1
+            while low <= high:
+                keep = (low + high) // 2
+                candidate = name[:(keep + 1) // 2] + "…" + name[len(name) - keep // 2:]
+                if measure(candidate) <= available:
+                    best = candidate
+                    low = keep + 1
+                else:
+                    high = keep - 1
+            name = best
+    text = f"{name}\n{hint}" if hint else name
+    if widget.cget("text") != text:
+        widget.configure(text=text)
+
+
+class ResultBox(ttk.Label):
+    """A native file drag source for one successfully saved result."""
+
+    def __init__(self, parent, icon, disabled_icon, tooltips, drag_enabled, empty_text):
+        super().__init__(parent, text=empty_text, image=(icon, "disabled", disabled_icon),
+                         style="Result.TLabel", compound="left", anchor="center",
+                         justify="center", padding=(8, 5), relief="solid", borderwidth=1,
+                         width=1, takefocus=False)
+        self.state(["disabled"])
+        self.path = None
+        self.hint = "" if drag_enabled else "Double-click to open"
+        tip = "Double-click or press Enter to open."
+        if drag_enabled:
+            self.drag_source_register(1, DND_FILES)
+            self.dnd_bind("<<DragInitCmd>>", self.start_drag)
+            tip = "Drag to another folder to copy. " + tip
+        tooltips.attach(self, lambda: f"{self.path.name}\n{tip}" if self.path else empty_text)
+        self.bind("<Double-Button-1>", self.open_result)
+        self.bind("<Return>", self.open_result)
+        self.bind("<Configure>", lambda event: show_filename(self, self.path, self.hint))
+
+    def show(self, path):
+        self.path = path.absolute()
+        self.state(["!disabled"])
+        self.configure(takefocus=True, cursor="hand2")
+        show_filename(self, self.path, self.hint)
+
+    def start_drag(self, event):
+        if self.path is None or not self.path.exists():
+            return "refuse_drop"
+        # X11 transfers a URI list. Windows and macOS accept native filenames.
+        item = self.path.as_uri() if self.tk.call("tk", "windowingsystem") == "x11" else str(self.path)
+        return "copy", DND_FILES, (item,)
+
+    def open_result(self, event):
+        if self.path is not None:
+            open_saved_path(self.path, self.winfo_toplevel())
+
+
 class App:
     def __init__(self, root, drops_enabled):
         self.root = root
@@ -223,95 +298,126 @@ class App:
         self.file_icons = file_type_icons(root)
         self.show_student_names = tk.BooleanVar(root, False)
         self.show_student_numbers = tk.BooleanVar(root, True)
-        self.annotation_only = tk.BooleanVar(root, False)
         self.show_marker_initials = tk.BooleanVar(root, False)
         self.marker_initials = tk.StringVar(root)
         self.zip_feedback = tk.BooleanVar(root, True)
+        self.warning_thresholds = load_thresholds()
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.busy = False
         self.questions = []
         self.buttons = []
         root.title("MoodleMeld")
-        root.minsize(590, 390)
-        root.geometry("760x450")
+        display_scale = max(1.0, root.winfo_fpixels("1i") / 96)
+        root.minsize(round(664 * display_scale), round(406 * display_scale))
+        root.geometry(f"{round(676 * display_scale)}x{round(495 * display_scale)}")
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure((0, 1), weight=1, uniform="panes")
         root.rowconfigure(0, weight=1)
 
-        left = ttk.LabelFrame(root, text="Meld submissions", padding=12)
-        right = ttk.LabelFrame(root, text="Unmeld a marked PDF", padding=12)
-        left.grid(row=0, column=0, padx=(14, 6), pady=(14, 6), sticky="nsew")
-        right.grid(row=0, column=1, padx=(6, 14), pady=(14, 6), sticky="nsew")
-        left.columnconfigure(0, weight=1)
-        right.columnconfigure(0, weight=1)
-        left.rowconfigure(3, weight=1)
-        right.rowconfigure(3, weight=1)
-        verb = "Drop or choose" if drops_enabled else "Choose"
-        ttk.Style(root).configure("Drop.TButton", anchor="center", justify="center", wraplength=235, padding=(6, 14))
-        self.source_zone = self.button(left, f"{verb} a folder or ZIP", self.choose_source,
-                                       "Select the Moodle submissions to combine.", style="Drop.TButton")
+        style = ttk.Style(root)
+        style.configure("Pane.TLabelframe.Label", font=("TkDefaultFont", 11, "bold"))
+        style.configure("Section.TLabelframe.Label", font=("TkDefaultFont", 10, "bold"))
+        self.drop_field_images = configure_drop_fields(root, style)
+        style.configure("Result.TLabel", background=style.lookup("DropField.TLabel", "background"))
+        style.map("Result.TLabel",
+                  background=[("disabled", style.lookup("TFrame", "background") or "#eeeeee")],
+                  foreground=[("disabled", style.lookup("TLabel", "foreground", ("disabled",)) or "#767676")])
+        style.configure("Action.TButton", anchor="center", padding=(10, 4))
+        self.action_arrow = down_arrow_icon(root, style.lookup("TButton", "foreground") or "black")
+        left = ttk.LabelFrame(root, text="Meld submitted work", padding=(14, 8), style="Pane.TLabelframe")
+        right = ttk.LabelFrame(root, text="Unmeld marked work", padding=(14, 8), style="Pane.TLabelframe")
+        left.grid(row=0, column=0, padx=(14, 6), pady=(10, 4), sticky="nsew")
+        right.grid(row=0, column=1, padx=(6, 14), pady=(10, 4), sticky="nsew")
+        self.source_zone = DropField(
+            left, "Drop folder or .zip here" if drops_enabled else "Choose a folder or ZIP", self.choose_source, self.tooltips,
+            lambda: f"{self.source.name}\nChoose another folder or ZIP." if self.source and self.source.name else
+            "Click or press Enter to choose a Moodle submissions folder or ZIP.")
         self.source_menu = tk.Menu(self.source_zone, tearoff=False)
         self.source_menu.add_command(label="Folder…", command=self.pick_folder)
         self.source_menu.add_command(label="ZIP file…", command=self.pick_zip)
         self.tooltips.attach_menu(self.source_menu, ("Browse for an extracted submissions folder.",
                                                     "Browse for a Moodle submissions ZIP."))
         self.source_zone.grid(row=0, column=0, sticky="nsew")
-        self.pdf_zone = self.button(right, f"{verb} a marked PDF", self.pick_pdf,
-                                    "Select the saved marking PDF to unmeld.", style="Drop.TButton")
+        self.pdf_zone = DropField(
+            right, "Drop marked pdf here" if drops_enabled else "Choose a marked PDF", self.pick_pdf, self.tooltips,
+            lambda: f"{self.pdf.name}\nChoose another marked PDF." if self.pdf else
+            "Click or press Enter to choose the saved marking PDF.")
         self.pdf_zone.grid(row=0, column=0, sticky="nsew")
-        zone_height = max(self.source_zone.winfo_reqheight(), self.pdf_zone.winfo_reqheight())
+        self.source_zone.bind("<Configure>", lambda event: show_filename(event.widget, self.source))
+        self.pdf_zone.bind("<Configure>", lambda event: show_filename(event.widget, self.pdf))
+        self.meld_button = self.button(left, "Meld", self.start_meld, "Combine the submissions and save the marking PDF.",
+                                       image=self.action_arrow, compound="right", width=9, style="Action.TButton")
+        self.unmeld_button = self.button(right, "Unmeld", self.start_unmeld, "Return the saved annotations and export any scores.",
+                                         image=self.action_arrow, compound="right", width=9, style="Action.TButton")
+        for button in (self.meld_button, self.unmeld_button):
+            button.grid(row=1, column=0, pady=5)
+        self.meld_result = ResultBox(left, self.file_icons["pdf"], self.file_icons["pdf_disabled"],
+                                     self.tooltips, drops_enabled, "Melded PDF will appear here")
+        self.unmeld_result = ResultBox(right, self.file_icons["folder"], self.file_icons["folder_disabled"],
+                                       self.tooltips, drops_enabled, "Feedback folder will appear here")
+        self.meld_result.grid(row=2, column=0, sticky="nsew")
+        self.unmeld_result.grid(row=2, column=0, sticky="nsew")
+
+        # Keep the input, action and output aligned when only one result is ready.
+        zone_height = max(root.winfo_pixels("35p"), self.source_zone.winfo_reqheight(), self.pdf_zone.winfo_reqheight())
         for pane in (left, right):
+            pane.columnconfigure(0, weight=1)
             pane.rowconfigure(0, minsize=zone_height)
-        meld_options = ttk.Frame(left)
-        meld_options.grid(row=1, column=0, sticky="w", pady=(10, 0))
-        self.checkbutton(meld_options, "Show student names", self.show_student_names,
+            pane.rowconfigure(2, minsize=zone_height)
+            pane.rowconfigure(4, weight=1)
+
+        meld_options = ttk.LabelFrame(left, text="Options", style="Section.TLabelframe", padding=(8, 4))
+        meld_options.columnconfigure(0, weight=1)
+        self.checkbutton(meld_options, "Show names on submissions", self.show_student_names,
                          "Print names from the Moodle folders on the index, submissions and marking sheets.").grid(
             row=0, column=0, sticky="w")
-        self.checkbutton(meld_options, "Show student numbers", self.show_student_numbers,
+        self.checkbutton(meld_options, "Show ID numbers on submissions", self.show_student_numbers,
                          "Print the Moodle participant number from each submission folder.").grid(
             row=1, column=0, sticky="w")
-        self.checkbutton(meld_options, "Annotation-only marking", self.annotation_only,
-                         "Create a PDF for annotations only, without questions or marking sheets.",
-                         command=self.update_marking_mode).grid(row=2, column=0, sticky="w")
+        preferences_button = self.button(
+            meld_options, "Preferences…", self.edit_pdf_warnings,
+            "Set the file size and first-page annotation count that trigger a warning.")
+        preferences_button.grid(row=2, column=0, sticky="w", pady=(3, 0))
 
-        return_options = ttk.Frame(right)
-        return_options.grid(row=1, column=0, sticky="w", pady=(10, 0))
-        self.checkbutton(return_options, "Show marker initials", self.show_marker_initials,
+        return_options = ttk.LabelFrame(right, text="Options", style="Section.TLabelframe", padding=(8, 4))
+        self.checkbutton(return_options, "Add marker initials to marksheets", self.show_marker_initials,
                          "Print your initials beside the total, or on the first page for annotation-only marking.",
                          command=self.update_initials_state).grid(row=0, column=0, sticky="w")
         self.initials_entry = ttk.Entry(return_options, width=8, textvariable=self.marker_initials)
         self.initials_entry.grid(row=0, column=1, sticky="w", padx=(6, 0))
         self.tooltips.attach(self.initials_entry, "Enter the initials to print on each returned PDF.")
-        self.update_initials_state()
         self.checkbutton(return_options, "Zip unmelded folder", self.zip_feedback,
                          "Also create Feedback.zip for uploading to Moodle.").grid(row=1, column=0, columnspan=2, sticky="w")
 
-        ttk.Label(right, text="Save the PDF with your annotations and any scores before unmelding.",
-                  wraplength=240).grid(row=2, column=0, sticky="w", pady=(12, 0))
-        self.questions_heading = ttk.Label(left, text="Questions", font=("TkDefaultFont", 11, "bold"))
-        self.questions_heading.grid(row=2, column=0, sticky="w", pady=(12, 0))
-        self.list_frame, self.list_rows, self.question_canvas = scrolling_rows(
-            left, 120, self.tooltips, "Scroll through the questions.")
-        self.list_frame.grid(row=3, column=0, sticky="nsew", pady=(4, 8))
+        for options in (meld_options, return_options):
+            options.rowconfigure(0, minsize=self.initials_entry.winfo_reqheight())
+            options.grid(row=3, column=0, sticky="nsew", pady=(8, 0))
+        return_options.rowconfigure(2, minsize=preferences_button.winfo_reqheight() + 3)
+
+        questions = ttk.LabelFrame(left, text="Questions", style="Section.TLabelframe", padding=(8, 4))
+        questions.grid(row=4, column=0, sticky="nsew", pady=(6, 0))
+        list_frame, self.list_rows, self.question_canvas = scrolling_rows(
+            questions, 120, self.tooltips, "Scroll through the questions.")
+        list_frame.pack(fill="both", expand=True)
         self.list_rows.columnconfigure(0, weight=1)
         ttk.Label(self.list_rows, text="Name").grid(row=0, column=0, sticky="w")
         ttk.Label(self.list_rows, text="Maximum").grid(row=0, column=1, sticky="w", padx=4)
         self.add_button = self.button(self.list_rows, "+", self.add_question, "Add a question to the marking sheet.", width=2)
         self.add_question("Q1", "10")
         self.add_question("Q2", "5")
-        self.button(left, "Meld…", self.start_meld, "Combine the submissions into one PDF for marking.").grid(
-            row=4, column=0, sticky="ew")
-        self.button(right, "Unmeld…", self.start_unmeld, "Return each student's PDFs and export any scores.").grid(
-            row=4, column=0, sticky="ew")
+        self.meld_sections = (meld_options, questions)
+        self.unmeld_options = return_options
+        self.update_section_states()
         self.status = tk.StringVar()
         self.output_folder = None
         self.details = ()
         self.details_summary = ""
         footer = ttk.Frame(root)
-        footer.grid(row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 8))
+        footer.grid(row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 6))
         footer.columnconfigure(0, weight=1)
-        ttk.Label(footer, textvariable=self.status, anchor="w", wraplength=330).grid(
-            row=0, column=0, sticky="ew")
+        status_label = ttk.Label(footer, textvariable=self.status, anchor="w", wraplength=330)
+        status_label.grid(row=0, column=0, sticky="ew")
+        status_label.bind("<Configure>", lambda event: status_label.configure(wraplength=max(1, event.width)))
         self.details_button = ttk.Button(footer, text="View details", command=self.show_details)
         self.tooltips.attach(self.details_button, "Show the submission warnings for this operation.")
         self.details_button.grid(row=0, column=1, padx=4)
@@ -327,6 +433,9 @@ class App:
         if self.drops_enabled:
             self.register_drop(left, True)
             self.register_drop(right, False)
+        root_dir = results_root()
+        self.marking_dir = root_dir / "Marking"
+        self.feedback_dir = root_dir / "Feedback"
 
     def button(self, parent, text, command, tip, **options):
         button = ttk.Button(parent, text=text, command=command, **options)
@@ -341,44 +450,65 @@ class App:
         return button
 
     def update_initials_state(self):
-        enabled = self.show_marker_initials.get() and not self.busy
+        enabled = self.pdf is not None and self.show_marker_initials.get() and not self.busy
         self.initials_entry.state(["!disabled" if enabled else "disabled"])
 
-    def update_marking_mode(self):
-        for widget in (self.questions_heading, self.list_frame):
-            if self.annotation_only.get():
-                widget.grid_remove()
-            else:
-                widget.grid()
+    def update_section_states(self):
+        def set_enabled(widget, enabled):
+            if isinstance(widget, ttk.Widget):
+                widget.state(["!disabled" if enabled else "disabled"])
+            for child in widget.winfo_children():
+                set_enabled(child, enabled)
+
+        for section in self.meld_sections:
+            set_enabled(section, self.source is not None and not self.busy)
+        set_enabled(self.unmeld_options, self.pdf is not None and not self.busy)
+        self.update_initials_state()
+
+    def edit_pdf_warnings(self):
+        saved = edit_thresholds(self.root, self.warning_thresholds)
+        if saved is not None:
+            self.warning_thresholds = saved
 
     def register_drop(self, widget, is_source):
         widget.drop_target_register(DND_FILES)
         widget.dnd_bind("<<Drop>>", lambda event: self.dropped(event, is_source))
+        if isinstance(widget, DropField):
+            widget.dnd_bind("<<DropEnter>>", widget.drag_over)
+            widget.dnd_bind("<<DropPosition>>", widget.drag_over)
+            widget.dnd_bind("<<DropLeave>>", widget.drag_leave)
         for child in widget.winfo_children():
-            if not isinstance(child, tk.Menu):
+            if not isinstance(child, (tk.Menu, ResultBox)):
                 self.register_drop(child, is_source)
 
     def dropped(self, event, is_source):
+        zone = self.source_zone if is_source else self.pdf_zone
+        zone.state(["!alternate"])
         if self.busy:
             return "refuse_drop"
         names = self.root.tk.splitlist(event.data)
         if len(names) != 1:
             messagebox.showerror("Choose one item", "Drop one item at a time.", parent=self.root)
             return "refuse_drop"
-        self.select(Path(names[0]), is_source)
-        return "copy"
+        return "copy" if self.select(Path(names[0]), is_source) else "refuse_drop"
 
     def select(self, path, is_source):
         if is_source and (path.is_dir() or (path.is_file() and path.suffix.lower() == ".zip")):
             self.source = path
+            zone = self.source_zone
             kind = "folder" if path.is_dir() else "zip"
-            self.source_zone.configure(text=path.name or str(path), image=self.file_icons[kind], compound="left")
         elif not is_source and path.is_file() and path.suffix.lower() == ".pdf":
             self.pdf = path
-            self.pdf_zone.configure(text=path.name, image=self.file_icons["pdf"], compound="left")
+            zone = self.pdf_zone
+            kind = "pdf"
         else:
             kind = "a folder or ZIP" if is_source else "a marked PDF"
             messagebox.showerror("Unsupported item", f"Choose {kind}.", parent=self.root)
+            return False
+        zone.configure(image=self.file_icons[kind], compound="left")
+        show_filename(zone, path)
+        self.update_section_states()
+        return True
 
     def choose_source(self):
         self.source_menu.tk_popup(
@@ -401,7 +531,7 @@ class App:
             self.select(Path(name), False)
 
     def add_question(self, label=None, maximum=""):
-        name = ttk.Entry(self.list_rows, width=13)
+        name = ttk.Entry(self.list_rows, width=9)
         limit = ttk.Entry(self.list_rows, width=8)
         self.tooltips.attach(name, "Name this question on the marking sheet and in the spreadsheet.")
         self.tooltips.attach(limit, "Enter the maximum score for this question.")
@@ -414,7 +544,7 @@ class App:
         name.insert(0, label)
         limit.insert(0, maximum)
         remove = ttk.Button(self.list_rows, text="Remove", width=8, command=lambda: self.remove_question(name))
-        self.tooltips.attach(remove, "Remove this question from the marking sheet.")
+        self.tooltips.attach(remove, "Remove this question.")
         self.questions.append((name, limit, remove))
         self.layout_questions()
         if not maximum:
@@ -427,6 +557,8 @@ class App:
         for widget in row:
             widget.destroy()
         self.layout_questions()
+        if not self.questions:
+            self.question_canvas.yview_moveto(0)
 
     def layout_questions(self):
         for i, (name, limit, remove) in enumerate(self.questions, 1):
@@ -451,21 +583,22 @@ class App:
                 raise ValueError(f"Enter a positive maximum for {name}.")
             labels.add(name.casefold())
             result.append((name, maximum))
-        if not result:
-            raise ValueError("Add at least one question.")
         return result
+
+    def set_busy(self, busy):
+        self.busy = busy
+        for control in (self.source_zone, self.pdf_zone, self.meld_button, self.unmeld_button):
+            control.state(["disabled"] if busy else ["!disabled"])
+        self.update_section_states()
 
     def run(self, status, task, completed):
         self.tooltips.hide()
-        self.busy = True
-        self.update_initials_state()
+        self.set_busy(True)
         self.output_folder = None
         self.folder_button.grid_remove()
         self.details_button.grid_remove()
         self.details = ()
         self.show_progress(status)
-        for button in self.buttons:
-            button.state(["disabled"])
         # Only the main thread touches Tk. A long packet needs at most one
         # pending display update, even if the worker processes many pages.
         reports = deque(maxlen=1)
@@ -481,10 +614,7 @@ class App:
             if not future.done():
                 self.root.after(80, poll)
                 return
-            self.busy = False
-            self.update_initials_state()
-            for button in self.buttons:
-                button.state(["!disabled"])
+            self.set_busy(False)
             self.status.set("")
             self.progress_bar.stop()
             self.indeterminate = False
@@ -519,48 +649,31 @@ class App:
         self.warnings_dialog(self.details_summary, self.details)
 
     def open_output_folder(self):
-        try:
-            if sys.platform == "win32":
-                os.startfile(self.output_folder)
-            else:
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(self.output_folder)])
-        except OSError as exc:
-            messagebox.showerror("Open output folder", f"{self.output_folder}\n{exc}", parent=self.root)
+        open_saved_path(self.output_folder, self.root)
 
     def start_meld(self):
         if self.source is None:
-            messagebox.showinfo("Meld submissions", "Choose a Moodle folder or ZIP first.", parent=self.root)
+            messagebox.showinfo("Meld submitted work", "Choose a Moodle folder or ZIP first.", parent=self.root)
             return
         try:
-            questions = [] if self.annotation_only.get() else self.get_questions()
+            questions = self.get_questions()
         except ValueError as exc:
             messagebox.showerror("Check questions", str(exc), parent=self.root)
             return
         source = self.source
-        name = filedialog.asksaveasfilename(
-            parent=self.root, title="Save marking PDF", initialdir=source.parent,
-            initialfile=f"{source.stem} marking.pdf", defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")],
-            confirmoverwrite=True,
-        )
-        if not name:
-            return
-        destination = Path(name)
         options = {"show_student_names": self.show_student_names.get(),
                    "show_student_numbers": self.show_student_numbers.get()}
-        # The Save dialog has confirmed any existing selection. Capture its state
-        # before the background build so a subsequent change can be detected.
-        try:
-            options["replace_existing"] = destination.stat()
-        except FileNotFoundError:
-            pass
-        except OSError as exc:
-            messagebox.showerror("Save marking PDF", str(exc), parent=self.root)
-            return
-        previous = destination if "replace_existing" in options else None
-        self.run("Finding submissions…", lambda progress: scan_submissions(source, previous_output=previous),
-                 lambda plan: self.review_submissions(source, questions, destination, options, plan))
+        thresholds = self.warning_thresholds
 
-    def review_submissions(self, source, questions, destination, options, plan):
+        def preflight(progress):
+            plan = scan_submissions(source)
+            warnings = inspect_submission_pdfs(plan, thresholds, progress=progress)
+            return plan, warnings
+
+        self.run("Finding submissions…", preflight,
+                 lambda result: self.review_submissions(source, questions, options, *result))
+
+    def review_submissions(self, source, questions, options, plan, pdf_warnings=()):
         count = plan.included_count
         if not plan.total_count:
             self.status.set("No student folders found.")
@@ -573,23 +686,32 @@ class App:
             summary += f" {counted(len(plan.skipped_folders), 'folder')} will be skipped."
         if plan.omitted_files:
             summary += f" {counted(len(plan.omitted_files), 'non-PDF file')} will be omitted."
+        details = plan.details + pdf_warnings
+        if pdf_warnings:
+            summary += (f" {counted(len(pdf_warnings), 'PDF')} may be slow to mark on an iPad. "
+                        "You can still include every flagged PDF.")
         if not count:
-            self.warnings_dialog(summary, plan.details)
+            self.warnings_dialog(summary, details)
             self.status.set("No submissions to meld.")
             return
-        if plan.skipped_folders or plan.omitted_files:
-            if not self.warnings_dialog(summary, plan.details, f"Meld {counted(count, 'submission')}"):
+        if plan.skipped_folders or plan.omitted_files or pdf_warnings:
+            if not self.warnings_dialog(summary, details, f"Meld {counted(count, 'submission')}"):
                 self.status.set("Meld cancelled.")
                 return
-        self.run("Creating marking PDF…",
-                 lambda progress: meld(source, questions, destination, plan=plan, progress=progress, **options),
-                 lambda result: self.finished(f"Marking PDF saved for {counted(count, 'submission')}.",
-                                              destination.parent, plan.details))
+        name = result_name(source.name if source.is_dir() else source.stem, " marking.pdf")
+
+        def build(progress):
+            return save_result(self.marking_dir, name, lambda path: meld(
+                source, questions, path, plan=plan, progress=progress, **options))
+
+        self.run("Creating marking PDF…", build,
+                 lambda path: self.finished(f"Marking PDF saved for {counted(count, 'submission')}.",
+                                            self.meld_result, path, details))
 
     def start_unmeld(self):
         initials = self.marker_initials.get().strip() if self.show_marker_initials.get() else ""
         if self.show_marker_initials.get() and not initials:
-            messagebox.showerror("Marker initials", "Enter your initials or untick “Show marker initials”.", parent=self.root)
+            messagebox.showerror("Marker initials", "Enter your initials or untick “Add marker initials to marksheets”.", parent=self.root)
             self.initials_entry.focus_set()
             return
         if self.pdf is None:
@@ -611,22 +733,26 @@ class App:
                 return
         else:
             scores = {s.sid: list(s.scores) for s in packet.students}
-        parent = filedialog.askdirectory(
-            parent=self.root, title="Choose where to create the feedback folder", initialdir=pdf.parent
-        )
-        if parent:
-            destination = next_feedback_folder(Path(parent), pdf.stem)
-            details = identity_warnings(s.folder for s in packet.students)
-            self.run("Saving feedback…",
-                     lambda progress: export_packet(pdf, packet, scores, destination,
-                                                    marker_initials=initials, zip_feedback=zip_feedback,
-                                                    progress=progress),
-                     lambda result: self.finished(f"Feedback saved for {counted(len(packet.students), 'submission')}.",
-                                                  destination, details))
+        details = identity_warnings(s.folder for s in packet.students)
+        name = result_name(pdf.stem, " feedback")
 
-    def finished(self, summary, folder, details):
+        def export(progress):
+            return save_result(self.feedback_dir, name, lambda path: export_packet(
+                pdf, packet, scores, path, marker_initials=initials, zip_feedback=zip_feedback, progress=progress))
+
+        self.run("Saving feedback…", export,
+                 lambda path: self.finished(f"Feedback saved for {counted(len(packet.students), 'submission')}.",
+                                            self.unmeld_result, path, details))
+
+    def show_result(self, box, destination):
+        if box is self.meld_result:
+            self.select(destination, False)
+        box.show(destination)
+
+    def finished(self, summary, box, destination, details):
+        self.show_result(box, destination)
         self.status.set(summary)
-        self.output_folder = folder
+        self.output_folder = destination.parent if box is self.meld_result else destination
         self.folder_button.grid()
         self.details_summary = summary
         self.details = details

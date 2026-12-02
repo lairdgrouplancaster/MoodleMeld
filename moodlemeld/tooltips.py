@@ -59,7 +59,8 @@ class Tooltips:
         popup.withdraw()
         popup.overrideredirect(True)
         popup.attributes("-topmost", True)
-        tk.Label(popup, text=text, background="#fffbe8", foreground="#17202a", relief="solid",
+        tk.Label(popup, text=text() if callable(text) else text,
+                 background="#fffbe8", foreground="#17202a", relief="solid",
                  borderwidth=1, padx=6, pady=4, justify="left", wraplength=285).pack()
         popup.update_idletasks()
         if at_pointer:

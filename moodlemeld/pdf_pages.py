@@ -3,12 +3,15 @@
 import pymupdf
 
 
-def append_pages(output, source, first, last, *, final=True):
+def append_pages(output, source, first, last, *, final=True, on_link_page=None):
+    """Copy the range, reporting one-based source page numbers while restoring links."""
     start = len(output)
     output.insert_pdf(source, from_page=first, to_page=last, final=int(final))
     source_pdf = pymupdf._as_pdf_document(source)
     output_pdf = pymupdf._as_pdf_document(output)
     for offset, index in enumerate(range(first, last + 1)):
+        if on_link_page is not None:
+            on_link_page(index + 1)
         copied = output[start + offset].get_links()
         if not copied:
             continue

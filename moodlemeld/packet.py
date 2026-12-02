@@ -45,7 +45,7 @@ def _label(page, rect, text, size=12):
     css = f"* {{margin:0; font-family:sans-serif; font-size:{size}pt; color:#192b3b}}"
     height, _ = page.insert_htmlbox(rect, content, css=css, scale_low=0.72)
     if height < 0:
-        raise ValueError(f"The label {text!r} is too long for the prototype sheet.")
+        raise ValueError(f"The label {text!r} is too long for the marking sheet.")
 
 
 def _qr(page, record, size, inset=8):
@@ -454,6 +454,47 @@ def _validate_inputs(submissions, questions):
             raise ValueError(f"Two PDF filenames in {folder} match. Give each file a distinct name.")
 
 
+def _add_submission_file(packet, folder, path, batch, sid, file_number, identity_stamp, progress):
+    filename = Path(path).name
+    file_label = f"{folder}/{filename}"
+    location = file_label
+
+    def report_page(action, page_number):
+        nonlocal location
+        location = f"{file_label}, page {page_number} of {count}"
+        report(progress, f"{action} — {location}", page_number, count)
+
+    report(progress, f"Opening {file_label}")
+    try:
+        with pymupdf.open(path) as source:
+            if not source.is_pdf or source.needs_pass or source.page_count == 0:
+                raise ValueError("Choose a readable, unlocked PDF containing at least one page.")
+            count = source.page_count
+            start = len(packet)
+            # Import the whole file together so links between its pages keep their targets.
+            report(progress, f"Importing {file_label}")
+            append_pages(packet, source, 0, count - 1,
+                         on_link_page=lambda number: report_page("Copying links", number))
+            # The ratio to A4 cancels the original UserUnit. Use standard units in
+            # the packet so all viewers agree on its page sizes and link coordinates.
+            page_scales = {}
+            for offset in range(count):
+                report_page("Reading page sizes", offset + 1)
+                index = start + offset
+                xref = packet.page_xref(index)
+                packet.xref_set_key(xref, "UserUnit", "1")
+                page_scales[xref] = A4_WIDTH / packet[index].rect.width
+            for offset in range(count):
+                report_page("Adding page headers", offset + 1)
+                _tag_page(packet, start + offset, batch, sid, file_number, offset + 1, count,
+                          page_scales, identity_stamp)
+            location = file_label
+    except Exception as exc:
+        reason = str(exc) or type(exc).__name__
+        raise ValueError(f"Could not process {location}.\n{reason}") from exc
+    return filename, count
+
+
 def create_packet(
     submissions: list[tuple[str, list[Path]]],
     questions: list[tuple[str, int | float]],
@@ -480,23 +521,8 @@ def create_packet(
             identity_stamp = stamps[stamp_pages[sid]] if sid in stamp_pages else None
             files = []
             for file_number, path in enumerate(paths, 1):
-                with pymupdf.open(path) as source:
-                    if not source.is_pdf or source.needs_pass or source.page_count == 0:
-                        raise ValueError(f"Choose a readable, unlocked PDF for {path}.")
-                    start = len(packet)
-                    count = len(source)
-                    append_pages(packet, source, 0, count - 1)
-                    files.append((Path(path).name, count))
-                    # The ratio to A4 cancels the original UserUnit. Use standard
-                    # units in the packet so all viewers agree on its page sizes.
-                    page_scales = {}
-                    for index in range(start, start + count):
-                        xref = packet.page_xref(index)
-                        packet.xref_set_key(xref, "UserUnit", "1")
-                        page_scales[xref] = A4_WIDTH / packet[index].rect.width
-                    for offset in range(count):
-                        _tag_page(packet, start + offset, batch, sid, file_number, offset + 1, count,
-                                  page_scales, identity_stamp)
+                files.append(_add_submission_file(packet, folder, path, batch, sid, file_number,
+                                                  identity_stamp, progress))
             entries.append((sid, folder, files))
             if questions:
                 _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)

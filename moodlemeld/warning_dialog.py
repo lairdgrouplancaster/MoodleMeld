@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from prototype.tooltips import Tooltips
+from .tooltips import Tooltips
 
 
 class WarningDialog(tk.Toplevel):

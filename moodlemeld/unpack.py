@@ -355,8 +355,13 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
                 pageno = _integer(label[5], "page number", doc.page_count)
                 key = (sid, fileno, pageno)
                 if key in pages:
-                    raise ValueError(f"Duplicate page {pageno} in file {fileno} of S{sid:03d} "
-                                     f"on PDF pages {pages[key] + 1} and {number}.")
+                    message = (f"Duplicate page {pageno} in file {fileno} of S{sid:03d} "
+                               f"on PDF pages {pages[key] + 1} and {number}.")
+                    if sid in indexes:
+                        _, folder, files, _ = indexes[sid]
+                        if fileno <= len(files):
+                            message += f" Check {folder}/{files[fileno - 1][0]}."
+                    raise ValueError(message)
                 pages[key] = page.number
             elif kind == "grades" and len(label) == 4:
                 if sid in grades:
@@ -452,4 +457,8 @@ def export_pdfs(
                     target = folder / name
                     if target.exists():
                         raise ValueError(f"Filename collision while restoring {target}.")
-                    _write_submission(source, order, sheet, target, marker_initials)
+                    try:
+                        _write_submission(source, order, sheet, target, marker_initials)
+                    except Exception as exc:
+                        reason = str(exc) or type(exc).__name__
+                        raise ValueError(f"Could not export {student.folder}/{name}.\n{reason}") from exc

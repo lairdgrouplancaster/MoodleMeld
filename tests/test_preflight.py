@@ -3,7 +3,7 @@ from zipfile import ZipFile
 import pymupdf
 import pytest
 
-from prototype.workflow import meld, scan_submissions
+from moodlemeld.workflow import meld, scan_submissions
 
 
 def pdf_bytes():

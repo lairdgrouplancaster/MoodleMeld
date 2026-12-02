@@ -3,7 +3,7 @@
 import pytest
 
 tk = pytest.importorskip("tkinter")
-from prototype.tooltips import Tooltips
+from moodlemeld.tooltips import Tooltips
 
 
 def test_active_native_menu_item_has_a_tooltip(monkeypatch):

@@ -18,12 +18,12 @@ dnd_root = Path(tkinterdnd2.__file__).parent / "tkdnd"
 dnd_folder = {"arm64": "osx-arm64", "x86_64": "osx-x64"}[platform.machine()]
 if TclVersion >= 9 and (dnd_root / (dnd_folder + "-tcl9")).is_dir():
     dnd_folder += "-tcl9"
-analysis = Analysis([str(root / "MarkingPrototype.py")], pathex=[str(root)],
+analysis = Analysis([str(root / "moodlemeld/__main__.py")], pathex=[str(root)],
                     datas=[(str(dnd_root / dnd_folder), "tkinterdnd2/tkdnd/" + dnd_folder)])
 archive = PYZ(analysis.pure)
 executable = EXE(archive, analysis.scripts, [], exclude_binaries=True,
                  name="MoodleMeld", console=False, upx=False)
 files = COLLECT(executable, analysis.binaries, analysis.datas, name="MoodleMeld", upx=False)
-app = BUNDLE(files, name="MoodleMeld.app", icon=str(root / "MoodleMeld.icns"),
+app = BUNDLE(files, name="MoodleMeld.app", icon=str(root / "assets/MoodleMeld.icns"),
              bundle_identifier="io.github.lairdgrouplancaster.MoodleMeld", version=version,
              info_plist={"CFBundleVersion": version, "NSHighResolutionCapable": True})

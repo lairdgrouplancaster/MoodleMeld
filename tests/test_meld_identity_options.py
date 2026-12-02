@@ -1,8 +1,8 @@
 import pymupdf
 import pytest
 
-from prototype.packet import A4_WIDTH, HEADER_HEIGHT
-from prototype.workflow import inspect_packet, meld
+from moodlemeld.packet import A4_WIDTH, HEADER_HEIGHT
+from moodlemeld.workflow import inspect_packet, meld
 
 
 @pytest.mark.parametrize("names", [False, True])

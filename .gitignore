@@ -32,7 +32,10 @@ MANIFEST
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
-!packaging/macos.spec
+!packaging/*.spec
+
+# Local copies of the app, marked sample PDFs and feedback
+/Prototype demo/
 
 # Installer logs
 pip-log.txt

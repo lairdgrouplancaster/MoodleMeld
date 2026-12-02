@@ -11,11 +11,11 @@ import pymupdf
 import pytest
 from PIL import Image, ImageChops
 
-from prototype import workflow
-from prototype.packet import _tag_page, create_packet
-from prototype.page_codes import compact_page_id, read_compact_page_id
-from prototype.unpack import _page_label
-from prototype.workflow import _student_details, export_packet, inspect_packet, meld
+from moodlemeld import workflow
+from moodlemeld.packet import _tag_page, create_packet
+from moodlemeld.page_codes import compact_page_id, read_compact_page_id
+from moodlemeld.unpack import _page_label
+from moodlemeld.workflow import _student_details, export_packet, inspect_packet, meld
 
 
 QUESTIONS = [("1(a)", 10), ("Reasoning", 5)]

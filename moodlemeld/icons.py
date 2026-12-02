@@ -18,7 +18,7 @@ def set_windows_app_id() -> None:
 
 
 def set_window_icon(root: tk.Tk) -> None:
-    artwork = Path(__file__).resolve().parent.parent / "MoodleMeld.ico"
+    artwork = Path(__file__).resolve().parent.parent / "assets" / "MoodleMeld.ico"
     if sys.platform == "win32":
         # The single-file Windows build already embeds the multi-size icon.
         source = sys.executable if getattr(sys, "frozen", False) else str(artwork)
@@ -27,6 +27,16 @@ def set_window_icon(root: tk.Tk) -> None:
     elif artwork.is_file():
         with Image.open(artwork) as icon:
             root.iconphoto(True, ImageTk.PhotoImage(icon, master=root))
+
+
+def down_arrow_icon(root: tk.Tk, foreground: str) -> ImageTk.PhotoImage:
+    """Outline arrow shown beside the Meld and Unmeld button labels."""
+    size = round(root.winfo_fpixels("13p"))
+    color = tuple(channel // 257 for channel in root.winfo_rgb(foreground))
+    image = Image.new("RGBA", (96, 80))
+    points = [(35, 8), (62, 8), (62, 37), (82, 37), (49, 71), (15, 37), (35, 37), (35, 8)]
+    ImageDraw.Draw(image).line(points, fill=color, width=6, joint="curve")
+    return ImageTk.PhotoImage(image.resize((round(size * 96 / 80), size), Image.Resampling.LANCZOS), master=root)
 
 
 def file_type_icons(root: tk.Tk) -> dict[str, ImageTk.PhotoImage]:
@@ -59,4 +69,8 @@ def file_type_icons(root: tk.Tk) -> dict[str, ImageTk.PhotoImage]:
                 pen.rounded_rectangle((31, 58, 49, 76), radius=4, outline=edge, width=5)
         scaled = image.resize((round(size * 112 / 96), size), Image.Resampling.LANCZOS)
         icons[kind] = ImageTk.PhotoImage(scaled, master=root)
+        if kind in ("pdf", "folder"):
+            muted = scaled.convert("LA").convert("RGBA")
+            muted.putalpha(scaled.getchannel("A").point(lambda alpha: alpha * 0.65))
+            icons[f"{kind}_disabled"] = ImageTk.PhotoImage(muted, master=root)
     return icons

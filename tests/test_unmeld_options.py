@@ -3,7 +3,7 @@ from zipfile import ZipFile
 import pymupdf
 import pytest
 
-from prototype import workflow
+from moodlemeld import workflow
 
 
 @pytest.mark.parametrize("zip_feedback", [False, True])

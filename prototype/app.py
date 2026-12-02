@@ -467,14 +467,25 @@ class App:
         source = self.source
         name = filedialog.asksaveasfilename(
             parent=self.root, title="Save marking PDF", initialdir=source.parent,
-            initialfile=f"{source.stem} marking.pdf", defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")]
+            initialfile=f"{source.stem} marking.pdf", defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")],
+            confirmoverwrite=True,
         )
-        if name:
-            show_names = self.show_student_names.get()
-            show_numbers = self.show_student_numbers.get()
-            self.run("Creating marking PDF…", lambda: meld(source, questions, Path(name),
-                                                           show_student_names=show_names, show_student_numbers=show_numbers),
-                     lambda result: self.finished("Marking PDF created", Path(name)))
+        if not name:
+            return
+        destination = Path(name)
+        options = {"show_student_names": self.show_student_names.get(),
+                   "show_student_numbers": self.show_student_numbers.get()}
+        # The Save dialog has confirmed any existing selection. Capture its state
+        # before the background build so a subsequent change can be detected.
+        try:
+            options["replace_existing"] = destination.stat()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            messagebox.showerror("Save marking PDF", str(exc), parent=self.root)
+            return
+        self.run("Creating marking PDF…", lambda: meld(source, questions, destination, **options),
+                 lambda result: self.finished("Marking PDF created", destination))
 
     def start_unmeld(self):
         initials = self.marker_initials.get().strip() if self.show_marker_initials.get() else ""

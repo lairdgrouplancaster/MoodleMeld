@@ -53,6 +53,28 @@ def test_meld_controls_pass_name_and_number_independently(app, tmp_path, monkeyp
     ]
 
 
+def test_replace_uses_save_dialog_confirmation(app, tmp_path, monkeypatch):
+    app.select(tmp_path, True)
+    output = tmp_path / "previous marking.pdf"
+    output.write_bytes(b"previous packet")
+    # A cancelled Save dialog returns an empty string. An accepted replacement
+    # returns the path after the dialog has obtained confirmation.
+    picker = Mock(side_effect=["", str(output)])
+    meld = Mock()
+    monkeypatch.setattr(ui.filedialog, "asksaveasfilename", picker)
+    monkeypatch.setattr(ui, "meld", meld)
+    app.start_meld()
+    meld.assert_not_called()
+    app.finished.assert_not_called()
+    assert output.read_bytes() == b"previous packet"
+
+    previous = output.stat()
+    app.start_meld()
+    assert all(c.kwargs["confirmoverwrite"] for c in picker.call_args_list)
+    meld.assert_called_once_with(tmp_path, app.get_questions(), output, show_student_names=False,
+                                 show_student_numbers=True, replace_existing=previous)
+
+
 def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, monkeypatch):
     source = tmp_path / "Marked.pdf"
     source.touch()

@@ -37,6 +37,7 @@ The ZIP contains just the student folders and feedback PDFs. Record the grades i
 
 ## Marking options
 
+- **Replace an earlier meld.** Click **Meld…**, choose the existing marking PDF and confirm replacement in the Save dialog. This creates a fresh packet from the submissions. Save a separate copy first if you want to keep annotations or scores from the earlier PDF.
 - **Student details.** The marking PDF shows student numbers alongside submission references such as `S001` by default. Untick **Show student numbers** to hide the numbers. **Show student names** and **Show student numbers** independently add the chosen details to the cover, page headers and marking sheets. Students' own work may also contain their details.
 - **Page codes.** Keep the cover, marking sheets and small printed codes intact. They let MoodleMeld match the pages to the original folders using the marked PDF alone, even after pages are reordered. The codes contain packet data and have no web address. The cover codes include original folder and file names, so keep the combined PDF with the marker.
 - **Score checks.** Each field shows its maximum. If a score is missing, out of range, or unreadable after an editor flattens the form, MoodleMeld displays the sheet for review before exporting. Saving the editable PDF also preserves feedback that extends beyond the visible text box.

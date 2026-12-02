@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 from collections import defaultdict
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
@@ -17,7 +19,7 @@ from prototype.student_identity import student_details as _student_details
 from prototype.unpack import Packet, export_pdfs, inspect_packet, safe_component
 
 
-def _discover(source: Path, scratch: Path) -> list[tuple[str, list[Path]]]:
+def _discover(source: Path, scratch: Path, previous_output: Path | None = None) -> list[tuple[str, list[Path]]]:
     """Read either student folders directly or the same tree under a ZIP wrapper."""
     groups: dict[tuple[str, ...], list[Path]] = defaultdict(list)
 
@@ -26,6 +28,14 @@ def _discover(source: Path, scratch: Path) -> list[tuple[str, list[Path]]]:
             parts = file.relative_to(source).parts
             if file.is_file() and file.suffix.lower() == ".pdf" and not _ignored(parts):
                 groups[parts[:-1]].append(file)
+        if previous_output is not None and len(groups) > 1:
+            # The selected packet can sit beside the student folders, including
+            # when a common wrapper directory encloses the whole assignment.
+            parent = min(groups, key=len)
+            files = groups[parent]
+            if (len(files) == 1 and all(k == parent or k[:-1] == parent for k in groups)
+                    and files[0].parent.samefile(previous_output.parent) and files[0].samefile(previous_output)):
+                del groups[parent]
     elif source.suffix.lower() == ".zip":
         try:
             with ZipFile(source) as archive:
@@ -59,16 +69,49 @@ def _ignored(parts: tuple[str, ...]) -> bool:
     return any((part.startswith(".") and part != "..") or part == "__MACOSX" for part in parts)
 
 
+def _check_replacement(destination: Path, confirmed: os.stat_result) -> None:
+    try:
+        current = destination.stat()
+    except FileNotFoundError:
+        current = None
+    if (current is None or not os.path.samestat(confirmed, current)
+            or (confirmed.st_size, confirmed.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
+        raise FileExistsError(f"{destination.name} changed after confirmation. Choose the output file again.")
+    if not stat.S_ISREG(current.st_mode):
+        raise ValueError("Choose a regular PDF file to replace.")
+
+
 def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
-         show_student_names: bool = False, show_student_numbers: bool = False) -> None:
-    if destination.exists():
+         show_student_names: bool = False, show_student_numbers: bool = False,
+         replace_existing: os.stat_result | None = None) -> None:
+    target = destination
+    if replace_existing is not None:
+        _check_replacement(destination, replace_existing)
+        if source.samefile(destination):
+            raise ValueError("Choose an output separate from the Moodle input.")
+        # Keep any existing symlink pointing to the published file.
+        target = destination.resolve(strict=True)
+    elif destination.exists():
         raise FileExistsError(f"Choose a new filename. {destination.name} already exists.")
-    with TemporaryDirectory(dir=destination.parent) as work:
+    with TemporaryDirectory(dir=target.parent) as work:
         scratch = Path(work)
-        submissions = _discover(source, scratch / "inputs")
+        submissions = _discover(source, scratch / "inputs", destination if replace_existing is not None else None)
+        if replace_existing is not None and source.is_dir():
+            if any(os.path.samestat(path.stat(), replace_existing) for _, paths in submissions for path in paths):
+                raise ValueError("Choose an output separate from the original student PDFs.")
         staged = scratch / "packet.pdf"
         create_packet(submissions, questions, staged, show_student_names=show_student_names,
                       show_student_numbers=show_student_numbers)
+        if replace_existing is not None:
+            _check_replacement(destination, replace_existing)
+            if target != destination:
+                _check_replacement(target, replace_existing)
+            try:
+                staged.replace(target)
+            except PermissionError as exc:
+                raise PermissionError(f"Could not replace {destination.name}. Close it if it is open "
+                                      "or choose another filename.") from exc
+            return
         # The exclusive open also protects a destination created during the build.
         with staged.open("rb") as completed, destination.open("xb") as output:
             try:

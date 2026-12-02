@@ -8,7 +8,7 @@ The desktop downloads include Python and process your files locally. On Windows,
 
 On a Mac, choose the ZIP for the chip listed under **Apple menu → About This Mac**. Unzip it, drag **MoodleMeld** to Applications and open it. These builds are distributed without Apple Developer ID signing or notarization. To verify the ZIP, run `shasum -a 256` in Terminal followed by a space and the path to the ZIP. Compare the result with the checksum for that exact asset on the release page. If macOS asks for approval, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445). You can also [run from source](#run-from-source).
 
-![MoodleMeld on Windows. The left side shows Assignment 1.zip with student numbers enabled, Q1 worth 10 and Q2 worth 5. The right side shows the marked PDF ready to unmeld, with ZIP export selected.](docs/images/moodlemeld-windows.png)
+![MoodleMeld on Windows after saving feedback for two submissions. The left pane shows Q1 worth 10 and Q2 worth 5. The status line offers View details and Open output folder.](docs/images/moodlemeld-windows.png)
 
 ## Mark with annotations only
 
@@ -34,6 +34,14 @@ Open the first student's returned PDF. Its final marking sheet shows **7/10**, *
 | `Marks.xlsx` (scored assignments) | Keep this as your marks record. Each row contains **First name**, **Last name**, **ID number**, the question scores, the total and the original Moodle submission folder. The ID comes from the Moodle folder name. |
 
 The ZIP contains just the student folders and feedback PDFs. Record the grades in Moodle separately. For the bulk-upload steps, see [Moodle's assignment grading guide](https://docs.moodle.org/501/en/Assignment_grading_%28tutorial%29).
+
+## Progress and warnings
+
+Before melding, MoodleMeld checks the folders in your download. If any are empty or contain only non-PDF files, it lists the folders that would be skipped. It also lists non-PDF files beside an eligible PDF. Check the details, then choose whether to meld the listed submissions or cancel and correct the download. These counts describe the download itself. MoodleMeld has no course roster to compare it with.
+
+During marking-file creation and feedback export, the status line shows the current operation and the progress bar tracks submissions or pages. When the operation finishes, **Open output folder** takes you to the result. **View details** reopens any warnings, including folders whose names could not be parsed for the student details. Those PDFs still return to their original folders.
+
+If unmelding finds a missing, duplicated or unreadable page code, it stops before saving feedback. The error identifies the affected page or submission where possible. Missing or invalid scores open the marking-sheet review as usual.
 
 ## Marking options
 

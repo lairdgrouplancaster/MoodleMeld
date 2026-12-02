@@ -5,68 +5,19 @@ from __future__ import annotations
 import os
 import shutil
 import stat
-from collections import defaultdict
 from contextlib import suppress
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import xlsxwriter
 
 from prototype.marks import format_mark, sum_marks
 from prototype.packet import create_packet
+from prototype.progress import ProgressCallback, report
 from prototype.student_identity import student_details as _student_details
-from prototype.unpack import Packet, export_pdfs, inspect_packet, safe_component
-
-
-def _discover(source: Path, scratch: Path, previous_output: Path | None = None) -> list[tuple[str, list[Path]]]:
-    """Read either student folders directly or the same tree under a ZIP wrapper."""
-    groups: dict[tuple[str, ...], list[Path]] = defaultdict(list)
-
-    if source.is_dir():
-        for file in source.rglob("*"):
-            parts = file.relative_to(source).parts
-            if file.is_file() and file.suffix.lower() == ".pdf" and not _ignored(parts):
-                groups[parts[:-1]].append(file)
-        if previous_output is not None and len(groups) > 1:
-            # The selected packet can sit beside the student folders, including
-            # when a common wrapper directory encloses the whole assignment.
-            parent = min(groups, key=len)
-            files = groups[parent]
-            if (len(files) == 1 and all(k == parent or k[:-1] == parent for k in groups)
-                    and files[0].parent.samefile(previous_output.parent) and files[0].samefile(previous_output)):
-                del groups[parent]
-    elif source.suffix.lower() == ".zip":
-        try:
-            with ZipFile(source) as archive:
-                for member in archive.infolist():
-                    name = PurePosixPath(member.filename)
-                    if member.is_dir() or name.suffix.lower() != ".pdf" or _ignored(name.parts):
-                        continue
-                    if not all(safe_component(part) for part in name.parts):
-                        raise ValueError(f"Unsupported path inside the ZIP: {member.filename}")
-                    target = scratch.joinpath(*name.parts)
-                    target.parent.mkdir(exist_ok=True, parents=True)
-                    if target.exists():
-                        raise ValueError(f"Duplicate PDF in the ZIP: {member.filename}")
-                    with archive.open(member) as original, target.open("xb") as copy:
-                        shutil.copyfileobj(original, copy)
-                    groups[name.parts[:-1]].append(target)
-        except BadZipFile as exc:
-            raise ValueError("This file could not be read as a ZIP archive.") from exc
-    else:
-        raise ValueError("Choose a Moodle submission folder or ZIP.")
-
-    if not groups:
-        raise ValueError("No PDF submissions were found.")
-    if () in groups or len({parts[:-1] for parts in groups}) != 1:
-        raise ValueError("Expected one folder per student, each containing their submitted PDFs.")
-    folders = sorted(groups, key=lambda parts: parts[-1].casefold())
-    return [(parts[-1], sorted(groups[parts], key=lambda p: p.name.casefold())) for parts in folders]
-
-
-def _ignored(parts: tuple[str, ...]) -> bool:
-    return any((part.startswith(".") and part != "..") or part == "__MACOSX" for part in parts)
+from prototype.submissions import SubmissionPlan, identity_warnings, scan_submissions
+from prototype.unpack import Packet, export_pdfs, inspect_packet
 
 
 def _check_replacement(destination: Path, confirmed: os.stat_result) -> None:
@@ -83,7 +34,8 @@ def _check_replacement(destination: Path, confirmed: os.stat_result) -> None:
 
 def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
          show_student_names: bool = False, show_student_numbers: bool = False,
-         replace_existing: os.stat_result | None = None) -> None:
+         replace_existing: os.stat_result | None = None, plan: SubmissionPlan | None = None,
+         progress: ProgressCallback | None = None) -> None:
     target = destination
     if replace_existing is not None:
         _check_replacement(destination, replace_existing)
@@ -93,15 +45,22 @@ def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
         target = destination.resolve(strict=True)
     elif destination.exists():
         raise FileExistsError(f"Choose a new filename. {destination.name} already exists.")
+    report(progress, "Finding submissions…")
+    current = scan_submissions(source, previous_output=destination if replace_existing is not None else None)
+    if plan is not None and plan != current:
+        raise ValueError("The submission folders or files changed after review. Click Meld again to review them.")
+    if not current.included_count:
+        raise ValueError("No PDF submissions were found.")
     with TemporaryDirectory(dir=target.parent) as work:
         scratch = Path(work)
-        submissions = _discover(source, scratch / "inputs", destination if replace_existing is not None else None)
+        submissions = current.materialize(scratch / "inputs")
         if replace_existing is not None and source.is_dir():
             if any(os.path.samestat(path.stat(), replace_existing) for _, paths in submissions for path in paths):
                 raise ValueError("Choose an output separate from the original student PDFs.")
         staged = scratch / "packet.pdf"
         create_packet(submissions, questions, staged, show_student_names=show_student_names,
-                      show_student_numbers=show_student_numbers)
+                      show_student_numbers=show_student_numbers, progress=progress)
+        report(progress, "Saving marking PDF…")
         if replace_existing is not None:
             _check_replacement(destination, replace_existing)
             if target != destination:
@@ -210,7 +169,7 @@ def _validate_scores(packet: Packet, scores: dict[int, list[float]]) -> None:
 
 def export_packet(
     pdf: Path, packet: Packet, scores: dict[int, list[float]], destination: Path,
-    *, marker_initials: str = "", zip_feedback: bool = True,
+    *, marker_initials: str = "", zip_feedback: bool = True, progress: ProgressCallback | None = None,
 ) -> None:
     if pdf.resolve() != packet.pdf.resolve():
         raise ValueError("Choose the same PDF that you reviewed.")
@@ -222,11 +181,14 @@ def export_packet(
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         stage = Path(work)
         feedback = stage / "Feedback"
-        export_pdfs(packet, feedback, scores, marker_initials=marker_initials.strip())
+        export_pdfs(packet, feedback, scores, marker_initials=marker_initials.strip(), progress=progress)
         if zip_feedback:
+            report(progress, "Creating feedback ZIP…")
             with ZipFile(stage / "Feedback.zip", "x", ZIP_DEFLATED) as archive:
                 for file in feedback.glob("*/*"):
                     archive.write(file, file.relative_to(feedback))
         if packet.questions:
+            report(progress, "Writing marks spreadsheet…")
             _write_workbook(packet, scores, stage / "Marks.xlsx")
+        report(progress, "Saving feedback files…")
         _publish_feedback(stage, destination)

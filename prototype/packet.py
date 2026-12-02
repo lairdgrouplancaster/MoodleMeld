@@ -19,6 +19,7 @@ from qrcode.exceptions import DataOverflowError
 from .marking_layout import MARKING_PROMPT, SCORE_TABLE_TOP, score_row_height, total_top
 from .page_codes import compact_page_id
 from .pdf_pages import append_pages
+from .progress import ProgressCallback, report
 from .student_identity import student_label
 from .unpack import name_key
 
@@ -460,6 +461,7 @@ def create_packet(
     *,
     show_student_names: bool = False,
     show_student_numbers: bool = False,
+    progress: ProgressCallback | None = None,
 ) -> None:
     """Write an indexed, interactive packet without modifying the source PDFs."""
     _validate_inputs(submissions, questions)
@@ -467,11 +469,13 @@ def create_packet(
     if destination.resolve() in {Path(p).resolve() for _, paths in submissions for p in paths}:
         raise ValueError("Choose a destination separate from the original submissions.")
     batch = uuid.uuid4().hex[:16]
+    total = len(submissions)
     with pymupdf.open() as packet, pymupdf.open() as index_pdf, pymupdf.open() as stamps:
         entries = []
         first_pages = []
         stamp_pages = _identity_stamps(stamps, submissions, show_student_names, show_student_numbers)
         for sid, (folder, paths) in enumerate(submissions, 1):
+            report(progress, f"Adding submission {sid} of {total}", sid, total)
             first_pages.append(len(packet))
             identity_stamp = stamps[stamp_pages[sid]] if sid in stamp_pages else None
             files = []
@@ -496,6 +500,7 @@ def create_packet(
             entries.append((sid, folder, files))
             if questions:
                 _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)
+        report(progress, "Building the submission index…")
         navigation = _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
         packet.insert_pdf(index_pdf, start_at=0)
         _link_submissions(packet, navigation, first_pages, len(index_pdf))
@@ -504,6 +509,7 @@ def create_packet(
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
             temporary = Path(tmp.name)
         try:
+            report(progress, "Writing the marking PDF…")
             packet.save(temporary, garbage=3, deflate=True)
             os.replace(temporary, destination)
         finally:

@@ -19,6 +19,7 @@ from PIL import Image
 from .feedback_sheet import add_marker_footer, make_feedback_sheet
 from .page_codes import read_compact_page_id
 from .pdf_pages import append_pages
+from .progress import ProgressCallback, report
 
 
 @dataclass
@@ -307,9 +308,10 @@ def _read_grades(page, sid, questions, reachable, duplicates):
     return scores, issues
 
 
-def inspect_packet(pdf: Path) -> Packet:
+def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Packet:
     """Verify every printed page identity before extracting scores or creating files."""
     pdf = Path(pdf)
+    report(progress, "Opening the marked PDF…")
     data = pdf.read_bytes()
     digest = hashlib.sha256(data).digest()
     with pymupdf.open(stream=data, filetype="pdf") as doc:
@@ -317,9 +319,11 @@ def inspect_packet(pdf: Path) -> Packet:
             raise ValueError("Open an unencrypted, non-empty marked PDF.")
         pages, indexes, grades = {}, {}, {}
         index_kind = None
-        cover_sheets = set()
+        cover_sheets = {}
         batch = None
         for page in doc:
+            number = page.number + 1
+            report(progress, f"Checking page {number} of {doc.page_count}", number, doc.page_count)
             label = _page_label(page)
             if len(label) < 4 or not isinstance(label[1], str) or not label[1]:
                 raise ValueError(f"Malformed MoodleMeld code on page {page.number + 1}.")
@@ -335,12 +339,15 @@ def inspect_packet(pdf: Path) -> Packet:
                 if kind == "contents":
                     sheet = _integer(label[2], "index page number", doc.page_count)
                     if sheet in cover_sheets:
-                        raise ValueError(f"Duplicate index page {sheet}.")
-                    cover_sheets.add(sheet)
-                for sid, entry in _read_index(label, doc.page_count):
-                    if sid in indexes:
-                        raise ValueError(f"Duplicate index for S{sid:03d}.")
-                    indexes[sid] = entry
+                        raise ValueError(f"Duplicate index page {sheet} on PDF pages {cover_sheets[sheet]} and {number}.")
+                    cover_sheets[sheet] = number
+                try:
+                    for sid, entry in _read_index(label, doc.page_count):
+                        if sid in indexes:
+                            raise ValueError(f"Duplicate index for S{sid:03d}.")
+                        indexes[sid] = entry
+                except ValueError as exc:
+                    raise ValueError(f"Index on PDF page {number}. {exc}") from exc
                 continue
             sid = _integer(label[2], "submission number", doc.page_count)
             if kind == "page" and len(label) == 6:
@@ -348,21 +355,25 @@ def inspect_packet(pdf: Path) -> Packet:
                 pageno = _integer(label[5], "page number", doc.page_count)
                 key = (sid, fileno, pageno)
                 if key in pages:
-                    raise ValueError(f"Duplicate page {pageno} in file {fileno} of S{sid:03d}.")
+                    raise ValueError(f"Duplicate page {pageno} in file {fileno} of S{sid:03d} "
+                                     f"on PDF pages {pages[key] + 1} and {number}.")
                 pages[key] = page.number
             elif kind == "grades" and len(label) == 4:
                 if sid in grades:
-                    raise ValueError(f"Duplicate marking sheet for S{sid:03d}.")
+                    raise ValueError(f"Duplicate marking sheet for S{sid:03d} "
+                                     f"on PDF pages {grades[sid] + 1} and {number}.")
                 grades[sid] = page.number
             else:
                 raise ValueError(f"Malformed MoodleMeld code on page {page.number + 1}.")
 
         if not indexes:
             raise ValueError("The PDF has no readable submission index.")
-        if cover_sheets != set(range(1, len(cover_sheets) + 1)):
-            raise ValueError("The PDF is missing a page of the printed index.")
+        for sheet in range(1, len(cover_sheets) + 1):
+            if sheet not in cover_sheets:
+                raise ValueError(f"Missing page {sheet} of the printed index.")
         count, _, _, questions = next(iter(indexes.values()))
         if questions:
+            report(progress, "Checking marking sheets…")
             reachable, duplicates = _field_tree(doc)
         students, folders = [], set()
         for sid in range(1, count + 1):
@@ -417,6 +428,7 @@ def _write_submission(source, order, sheet, target, marker_initials):
 
 def export_pdfs(
     packet: Packet, destination: Path, scores: dict[int, list[float]], *, marker_initials: str = "",
+    progress: ProgressCallback | None = None,
 ) -> None:
     """Write to a private empty staging directory; publish after all outputs succeed."""
     data = packet.pdf.read_bytes()
@@ -427,7 +439,9 @@ def export_pdfs(
     if any(destination.iterdir()):
         raise ValueError("The destination for restored PDFs must be empty.")
     with pymupdf.open(stream=data, filetype="pdf") as source:
-        for student in packet.students:
+        total = len(packet.students)
+        for number, student in enumerate(packet.students, 1):
+            report(progress, f"Saving feedback for submission {number} of {total}", number, total)
             folder = destination / student.folder
             folder.mkdir()
             feedback_sheet = (make_feedback_sheet(source, student, packet.questions, scores[student.sid],

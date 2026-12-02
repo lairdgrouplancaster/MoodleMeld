@@ -1,6 +1,8 @@
 """Check that the desktop controls pass their selected options to the workflow."""
 
 from types import SimpleNamespace
+from threading import Event
+from time import monotonic, sleep
 from unittest.mock import Mock, call
 
 import pytest
@@ -17,7 +19,11 @@ def app(monkeypatch):
         pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()
     window = ui.App(root, drops_enabled=False)
-    monkeypatch.setattr(window, "run", lambda status, task, completed: completed(task()))
+    window.report = Mock()
+    window.plan = SimpleNamespace(included_count=1, total_count=1, skipped_folders=(), omitted_files=(),
+                                  unknown_folders=(), details=())
+    monkeypatch.setattr(ui, "scan_submissions", Mock(return_value=window.plan))
+    monkeypatch.setattr(window, "run", lambda status, task, completed: completed(task(window.report)))
     monkeypatch.setattr(window, "finished", Mock())
     try:
         yield window
@@ -48,8 +54,8 @@ def test_meld_controls_pass_name_and_number_independently(app, tmp_path, monkeyp
     submit.invoke()
     args = (tmp_path, app.get_questions(), output)
     assert meld.call_args_list == [
-        call(*args, show_student_names=True, show_student_numbers=False),
-        call(*args, show_student_names=False, show_student_numbers=True),
+        call(*args, show_student_names=True, show_student_numbers=False, plan=app.plan, progress=app.report),
+        call(*args, show_student_names=False, show_student_numbers=True, plan=app.plan, progress=app.report),
     ]
 
 
@@ -72,14 +78,15 @@ def test_replace_uses_save_dialog_confirmation(app, tmp_path, monkeypatch):
     app.start_meld()
     assert all(c.kwargs["confirmoverwrite"] for c in picker.call_args_list)
     meld.assert_called_once_with(tmp_path, app.get_questions(), output, show_student_names=False,
-                                 show_student_numbers=True, replace_existing=previous)
+                                 show_student_numbers=True, replace_existing=previous, plan=app.plan, progress=app.report)
 
 
 def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, monkeypatch):
     source = tmp_path / "Marked.pdf"
     source.touch()
     app.select(source, False)
-    packet = SimpleNamespace(questions=[("Q1", 5)], students=[SimpleNamespace(sid=1, scores=[4], issues=[None])])
+    packet = SimpleNamespace(questions=[("Q1", 5)], students=[SimpleNamespace(
+        sid=1, folder="Student_1_assignsubmission", scores=[4], issues=[None])])
     inspect = Mock(return_value=packet)
     export = Mock()
     error = Mock()
@@ -108,8 +115,8 @@ def test_unmeld_controls_validate_initials_and_pass_optional_zip(app, tmp_path, 
     submit.invoke()
     args = (source, inspect.return_value, {1: [4]}, tmp_path / "Marked feedback")
     assert export.call_args_list == [
-        call(*args, marker_initials="MK", zip_feedback=True),
-        call(*args, marker_initials="", zip_feedback=False),
+        call(*args, marker_initials="MK", zip_feedback=True, progress=app.report),
+        call(*args, marker_initials="", zip_feedback=False, progress=app.report),
     ]
 
 
@@ -125,7 +132,8 @@ def test_annotation_only_meld_hides_questions_and_preserves_drafts(app, tmp_path
     toggle.invoke()
     assert not app.list_frame.winfo_manager()
     control(app, "Meld…").invoke()
-    meld.assert_called_once_with(tmp_path, [], output, show_student_names=False, show_student_numbers=True)
+    meld.assert_called_once_with(tmp_path, [], output, show_student_names=False, show_student_numbers=True,
+                                 plan=app.plan, progress=app.report)
     toggle.invoke()
     assert app.list_frame.winfo_manager() == "grid"
     app.questions[-1][1].insert(0, "3")
@@ -136,15 +144,16 @@ def test_unmeld_annotation_only_packet_bypasses_scores(app, tmp_path, monkeypatc
     source = tmp_path / "Annotated.pdf"
     source.touch()
     app.select(source, False)
-    packet = SimpleNamespace(questions=[], students=[SimpleNamespace(sid=1)])
-    monkeypatch.setattr(ui, "inspect_packet", lambda pdf: packet)
+    packet = SimpleNamespace(questions=[], students=[SimpleNamespace(sid=1, folder="Participant_4")])
+    monkeypatch.setattr(ui, "inspect_packet", lambda pdf, progress: packet)
     export = Mock()
     monkeypatch.setattr(ui, "export_packet", export)
     monkeypatch.setattr(ui.filedialog, "askdirectory", lambda **kwargs: str(tmp_path))
     control(app, "Unmeld…").invoke()
     destination = tmp_path / "Annotated feedback"
-    export.assert_called_once_with(source, packet, {}, destination, marker_initials="", zip_feedback=True)
-    app.finished.assert_called_once_with("Feedback saved", destination)
+    export.assert_called_once_with(source, packet, {}, destination, marker_initials="", zip_feedback=True,
+                                   progress=app.report)
+    app.finished.assert_called_once_with("Feedback saved for 1 submission.", destination, ())
 
 
 def test_selected_input_icons_follow_the_file_type(app, tmp_path):
@@ -157,3 +166,97 @@ def test_selected_input_icons_follow_the_file_type(app, tmp_path):
         assert zone.cget("text") == path.name
         assert app.root.tk.splitlist(zone.cget("image")) == (str(app.file_icons[kind]),)
         assert str(zone.cget("compound")) == "left"
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_meld_preflight_confirms_omissions_and_keeps_warning_details(app, tmp_path, monkeypatch, accept):
+    app.plan.total_count = 2
+    app.plan.skipped_folders = ("Empty",)
+    app.plan.omitted_files = ("Included/notes.docx",)
+    app.plan.details = ("Empty — no PDFs", "Included/notes.docx — omitted")
+    confirm = Mock(return_value=accept)
+    monkeypatch.setattr(app, "warnings_dialog", confirm)
+    meld = Mock()
+    monkeypatch.setattr(ui, "meld", meld)
+    app.review_submissions(tmp_path, [], tmp_path / "packet.pdf", {}, app.plan)
+    summary, details, button = confirm.call_args.args
+    assert "1 of 2 folders contain PDFs" in summary
+    assert details == app.plan.details and button == "Meld 1 submission"
+    if accept:
+        assert meld.call_args.kwargs["plan"] is app.plan
+        app.finished.assert_called_once_with("Marking PDF saved for 1 submission.", tmp_path, details)
+    else:
+        meld.assert_not_called()
+        app.finished.assert_not_called()
+
+
+def test_no_eligible_pdfs_stops_and_unknown_names_do_not_prompt(app, tmp_path, monkeypatch):
+    dialog = Mock()
+    monkeypatch.setattr(app, "warnings_dialog", dialog)
+    meld = Mock()
+    monkeypatch.setattr(ui, "meld", meld)
+    app.plan.included_count = 0
+    app.plan.total_count = 0
+    info = Mock()
+    monkeypatch.setattr(ui.messagebox, "showinfo", info)
+    app.review_submissions(tmp_path, [], tmp_path / "packet.pdf", {}, app.plan)
+    assert "one subfolder per submission" in info.call_args.args[1]
+    dialog.assert_not_called()
+    meld.assert_not_called()
+    app.plan.total_count = 1
+    app.plan.skipped_folders = ("Empty",)
+    app.plan.details = ("Empty — no PDFs",)
+    app.review_submissions(tmp_path, [], tmp_path / "packet.pdf", {}, app.plan)
+    assert len(dialog.call_args.args) == 2
+    meld.assert_not_called()
+    dialog.reset_mock()
+    app.plan.included_count = 1
+    app.plan.skipped_folders = ()
+    app.plan.unknown_folders = ("Unusual",)
+    app.plan.details = ui.identity_warnings(app.plan.unknown_folders)
+    app.review_submissions(tmp_path, [], tmp_path / "packet.pdf", {}, app.plan)
+    dialog.assert_not_called()
+    assert app.finished.call_args.args[-1] == app.plan.details
+
+
+def test_progress_is_shown_during_background_work_and_completion_actions_open(app, tmp_path, monkeypatch):
+    release = Event()
+    def task(report):
+        report("Checking page 2 of 5", 2, 5)
+        assert release.wait(5)
+        return tmp_path
+
+    def complete(folder):
+        ui.App.finished(app, "Feedback saved for 1 submission.", folder, ("Example warning",))
+
+    def wait_until(condition):
+        deadline = monotonic() + 4
+        while not condition():
+            assert monotonic() < deadline
+            app.root.update()
+            sleep(.01)
+
+    ui.App.run(app, "Checking…", task, complete)
+    try:
+        assert app.indeterminate
+        wait_until(lambda: app.status.get() == "Checking page 2 of 5")
+        assert app.progress_bar["maximum"] == 5 and app.progress_bar["value"] == 2
+    finally:
+        release.set()
+        wait_until(lambda: not app.busy)
+    assert not app.progress_bar.winfo_manager()
+    assert app.status.get() == "Feedback saved for 1 submission."
+    assert app.folder_button.winfo_manager() and app.details_button.winfo_manager()
+    dialog = Mock()
+    monkeypatch.setattr(app, "warnings_dialog", dialog)
+    app.details_button.invoke()
+    dialog.assert_called_once_with(app.status.get(), ("Example warning",))
+    open_folder = Mock()
+    if ui.sys.platform == "win32":
+        monkeypatch.setattr(ui.os, "startfile", open_folder)
+        app.folder_button.invoke()
+        open_folder.assert_called_once_with(tmp_path)
+    else:
+        monkeypatch.setattr(ui.subprocess, "Popen", open_folder)
+        app.folder_button.invoke()
+        open_folder.assert_called_once_with(["open" if ui.sys.platform == "darwin" else "xdg-open", str(tmp_path)])

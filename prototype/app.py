@@ -1,9 +1,12 @@
 """Desktop interface for creating and checking MoodleMeld marking packets."""
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import math
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -12,7 +15,8 @@ from PIL import Image, ImageTk
 
 from prototype.icons import file_type_icons, set_window_icon, set_windows_app_id
 from prototype.tooltips import Tooltips
-from prototype.workflow import export_packet, inspect_packet, meld
+from prototype.warning_dialog import WarningDialog
+from prototype.workflow import export_packet, identity_warnings, inspect_packet, meld, scan_submissions
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -38,6 +42,10 @@ def next_feedback_folder(parent, stem):
         destination = parent / f"{name} ({suffix})"
         suffix += 1
     return destination
+
+
+def counted(number, noun):
+    return f"{number} {noun}" + ("" if number == 1 else "s")
 
 
 def scrolling_rows(parent, height, tooltips, description):
@@ -296,9 +304,26 @@ class App:
         self.button(right, "Unmeld…", self.start_unmeld, "Return each student's PDFs and export any scores.").grid(
             row=4, column=0, sticky="ew")
         self.status = tk.StringVar()
-        ttk.Label(root, textvariable=self.status, anchor="w", wraplength=700).grid(
-            row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 8)
-        )
+        self.output_folder = None
+        self.details = ()
+        self.details_summary = ""
+        footer = ttk.Frame(root)
+        footer.grid(row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 8))
+        footer.columnconfigure(0, weight=1)
+        ttk.Label(footer, textvariable=self.status, anchor="w", wraplength=330).grid(
+            row=0, column=0, sticky="ew")
+        self.details_button = ttk.Button(footer, text="View details", command=self.show_details)
+        self.tooltips.attach(self.details_button, "Show the submission warnings for this operation.")
+        self.details_button.grid(row=0, column=1, padx=4)
+        self.details_button.grid_remove()
+        self.folder_button = ttk.Button(footer, text="Open output folder", command=self.open_output_folder)
+        self.tooltips.attach(self.folder_button, "Open the folder containing the saved output.")
+        self.folder_button.grid(row=0, column=2)
+        self.folder_button.grid_remove()
+        self.progress_bar = ttk.Progressbar(footer)
+        self.progress_bar.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+        self.progress_bar.grid_remove()
+        self.indeterminate = False
         if self.drops_enabled:
             self.register_drop(left, True)
             self.register_drop(right, False)
@@ -434,12 +459,25 @@ class App:
         self.tooltips.hide()
         self.busy = True
         self.update_initials_state()
-        self.status.set(status)
+        self.output_folder = None
+        self.folder_button.grid_remove()
+        self.details_button.grid_remove()
+        self.details = ()
+        self.show_progress(status)
         for button in self.buttons:
             button.state(["disabled"])
-        future = self.executor.submit(task)
+        # Only the main thread touches Tk. A long packet needs at most one
+        # pending display update, even if the worker processes many pages.
+        reports = deque(maxlen=1)
+
+        def progress(message, current=None, total=None):
+            reports.append((message, current, total))
+
+        future = self.executor.submit(task, progress)
 
         def poll():
+            if reports:
+                self.show_progress(*reports.pop())
             if not future.done():
                 self.root.after(80, poll)
                 return
@@ -448,12 +486,46 @@ class App:
             for button in self.buttons:
                 button.state(["!disabled"])
             self.status.set("")
+            self.progress_bar.stop()
+            self.indeterminate = False
+            self.progress_bar.grid_remove()
             try:
                 completed(future.result())
             except Exception as exc:
                 messagebox.showerror("MoodleMeld", str(exc), parent=self.root)
 
         self.root.after(80, poll)
+
+    def show_progress(self, message, current=None, total=None):
+        self.status.set(message)
+        self.progress_bar.grid()
+        if total is None:
+            if not self.indeterminate:
+                self.progress_bar.configure(mode="indeterminate")
+                self.progress_bar.start()
+                self.indeterminate = True
+        else:
+            if self.indeterminate:
+                self.progress_bar.stop()
+                self.indeterminate = False
+            self.progress_bar.configure(mode="determinate", maximum=total, value=current)
+
+    def warnings_dialog(self, summary, details, continue_label=None):
+        dialog = WarningDialog(self.root, summary, details, continue_label)
+        self.root.wait_window(dialog)
+        return dialog.accepted
+
+    def show_details(self):
+        self.warnings_dialog(self.details_summary, self.details)
+
+    def open_output_folder(self):
+        try:
+            if sys.platform == "win32":
+                os.startfile(self.output_folder)
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(self.output_folder)])
+        except OSError as exc:
+            messagebox.showerror("Open output folder", f"{self.output_folder}\n{exc}", parent=self.root)
 
     def start_meld(self):
         if self.source is None:
@@ -484,8 +556,35 @@ class App:
         except OSError as exc:
             messagebox.showerror("Save marking PDF", str(exc), parent=self.root)
             return
-        self.run("Creating marking PDF…", lambda: meld(source, questions, destination, **options),
-                 lambda result: self.finished("Marking PDF created", destination))
+        previous = destination if "replace_existing" in options else None
+        self.run("Finding submissions…", lambda progress: scan_submissions(source, previous_output=previous),
+                 lambda plan: self.review_submissions(source, questions, destination, options, plan))
+
+    def review_submissions(self, source, questions, destination, options, plan):
+        count = plan.included_count
+        if not plan.total_count:
+            self.status.set("No student folders found.")
+            messagebox.showinfo("No student folders found", "Choose a Moodle ZIP or folder with one "
+                                "subfolder per submission.", parent=self.root)
+            return
+        summary = (f"{count} of {counted(plan.total_count, 'folder')} "
+                   f"{'contains' if plan.total_count == 1 else 'contain'} PDFs.")
+        if plan.skipped_folders:
+            summary += f" {counted(len(plan.skipped_folders), 'folder')} will be skipped."
+        if plan.omitted_files:
+            summary += f" {counted(len(plan.omitted_files), 'non-PDF file')} will be omitted."
+        if not count:
+            self.warnings_dialog(summary, plan.details)
+            self.status.set("No submissions to meld.")
+            return
+        if plan.skipped_folders or plan.omitted_files:
+            if not self.warnings_dialog(summary, plan.details, f"Meld {counted(count, 'submission')}"):
+                self.status.set("Meld cancelled.")
+                return
+        self.run("Creating marking PDF…",
+                 lambda progress: meld(source, questions, destination, plan=plan, progress=progress, **options),
+                 lambda result: self.finished(f"Marking PDF saved for {counted(count, 'submission')}.",
+                                              destination.parent, plan.details))
 
     def start_unmeld(self):
         initials = self.marker_initials.get().strip() if self.show_marker_initials.get() else ""
@@ -498,7 +597,7 @@ class App:
         if self.pdf is not None:
             pdf = self.pdf
             zip_feedback = self.zip_feedback.get()
-            self.run("Checking the marked PDF…", lambda: inspect_packet(pdf),
+            self.run("Checking the marked PDF…", lambda progress: inspect_packet(pdf, progress=progress),
                      lambda packet: self.review(pdf, packet, initials, zip_feedback))
 
     def review(self, pdf, packet, initials, zip_feedback):
@@ -517,14 +616,22 @@ class App:
         )
         if parent:
             destination = next_feedback_folder(Path(parent), pdf.stem)
-            self.run("Saving feedback…", lambda: export_packet(pdf, packet, scores, destination,
-                                                               marker_initials=initials, zip_feedback=zip_feedback),
-                     lambda result: self.finished("Feedback and marks saved" if packet.questions else "Feedback saved",
-                                                  destination))
+            details = identity_warnings(s.folder for s in packet.students)
+            self.run("Saving feedback…",
+                     lambda progress: export_packet(pdf, packet, scores, destination,
+                                                    marker_initials=initials, zip_feedback=zip_feedback,
+                                                    progress=progress),
+                     lambda result: self.finished(f"Feedback saved for {counted(len(packet.students), 'submission')}.",
+                                                  destination, details))
 
-    def finished(self, title, destination):
-        self.status.set(str(destination))
-        messagebox.showinfo(title, str(destination), parent=self.root)
+    def finished(self, summary, folder, details):
+        self.status.set(summary)
+        self.output_folder = folder
+        self.folder_button.grid()
+        self.details_summary = summary
+        self.details = details
+        if details:
+            self.details_button.grid()
 
     def close(self):
         if self.busy:

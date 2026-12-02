@@ -88,7 +88,11 @@ def test_sections_follow_their_own_input_and_busy_state(app, tmp_path, monkeypat
         check(app.source is not None, app.pdf is not None)
 
 
-def test_input_action_result_and_settings_follow_the_same_order_in_both_panes(app):
+@pytest.mark.parametrize("wide", [True, False])
+def test_input_action_result_and_settings_follow_the_same_order_in_both_panes(app, wide):
+    narrow_width = app.wide_threshold - 1
+    app.layout_workflow(narrow_width if wide else app.wide_threshold)
+    app.layout_workflow(app.wide_threshold if wide else narrow_width)
     for zone, caption, result, option in (
         (app.source_zone, "Meld", app.meld_result, "Show names on submissions"),
         (app.pdf_zone, "Unmeld", app.unmeld_result, "Add marker initials to marksheets"),
@@ -98,10 +102,12 @@ def test_input_action_result_and_settings_follow_the_same_order_in_both_panes(ap
         assert isinstance(options, ui.ttk.LabelFrame) and options.cget("text") == "Options"
         widgets = (zone, button, result, options)
         assert all(widget.master is zone.master for widget in widgets)
-        rows = [int(widget.grid_info()["row"]) for widget in widgets]
-        assert all(a < b for a, b in zip(rows, rows[1:]))
+        positions = [(int(widget.grid_info()["row"]), int(widget.grid_info()["column"])) for widget in widgets]
+        assert positions[:3] == ([(0, 0), (0, 1), (0, 2)] if wide else [(0, 0), (1, 0), (2, 0)])
+        assert positions[-1][0] > positions[2][0]
         assert str(button.grid_info()["sticky"]) == ""
-        assert str(button.cget("compound")) == "right" and button.cget("image")
+        assert str(button.cget("compound")) == ("bottom" if wide else "right")
+        assert button.cget("image")[0] == str(app.right_arrow if wide else app.down_arrow)
     meld_options = control(app, "Show names on submissions").master
     assert control(app, "Show ID numbers on submissions").master is meld_options
     preferences = control(app, "Preferences…")

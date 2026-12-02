@@ -29,14 +29,16 @@ def set_window_icon(root: tk.Tk) -> None:
             root.iconphoto(True, ImageTk.PhotoImage(icon, master=root))
 
 
-def down_arrow_icon(root: tk.Tk, foreground: str) -> ImageTk.PhotoImage:
-    """Outline arrow shown beside the Meld and Unmeld button labels."""
+def action_arrows(root: tk.Tk, foreground: str) -> tuple[ImageTk.PhotoImage, ImageTk.PhotoImage]:
+    """Return downward and rightward arrows for the two workflow layouts."""
     size = round(root.winfo_fpixels("13p"))
     color = tuple(channel // 257 for channel in root.winfo_rgb(foreground))
     image = Image.new("RGBA", (96, 80))
     points = [(35, 8), (62, 8), (62, 37), (82, 37), (49, 71), (15, 37), (35, 37), (35, 8)]
     ImageDraw.Draw(image).line(points, fill=color, width=6, joint="curve")
-    return ImageTk.PhotoImage(image.resize((round(size * 96 / 80), size), Image.Resampling.LANCZOS), master=root)
+    down = image.resize((round(size * 96 / 80), size), Image.Resampling.LANCZOS)
+    right = down.transpose(Image.Transpose.ROTATE_90)
+    return ImageTk.PhotoImage(down, master=root), ImageTk.PhotoImage(right, master=root)
 
 
 def file_type_icons(root: tk.Tk) -> dict[str, ImageTk.PhotoImage]:

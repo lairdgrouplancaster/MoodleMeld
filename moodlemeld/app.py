@@ -14,7 +14,7 @@ import pymupdf
 from PIL import Image, ImageTk
 
 from .drop_field import DropField, configure_drop_fields
-from .icons import down_arrow_icon, file_type_icons, set_window_icon, set_windows_app_id
+from .icons import action_arrows, file_type_icons, set_window_icon, set_windows_app_id
 from .preferences import edit_thresholds, load_thresholds
 from .results import results_root, save_result
 from .submissions import inspect_submission_pdfs
@@ -269,18 +269,26 @@ class ResultBox(ttk.Label):
         tooltips.attach(self, lambda: f"{self.path.name}\n{tip}" if self.path else empty_text)
         self.bind("<Double-Button-1>", self.open_result)
         self.bind("<Return>", self.open_result)
-        self.bind("<Configure>", lambda event: show_filename(self, self.path, self.hint))
+        self.bind("<Configure>", lambda event: self.fit_label())
+
+    def fit_label(self):
+        if self.path is None:
+            self.configure(wraplength=max(1, self.winfo_width() - self.winfo_pixels("36p")))
+        else:
+            show_filename(self, self.path, self.hint)
 
     def show(self, path):
         self.path = path.absolute()
         self.state(["!disabled"])
-        self.configure(takefocus=True, cursor="hand2")
+        self.configure(takefocus=True, cursor="hand2", wraplength=0)
         show_filename(self, self.path, self.hint)
 
     def clear(self):
         self.path = None
         self.state(["disabled"])
         self.configure(text=self.empty_text, takefocus=False, cursor="")
+        if self.winfo_width() > 1:
+            self.fit_label()
 
     def start_drag(self, event):
         if self.path is None or not self.path.exists():
@@ -315,7 +323,10 @@ class App:
         root.title("MoodleMeld")
         display_scale = max(1.0, root.winfo_fpixels("1i") / 96)
         root.minsize(round(664 * display_scale), round(406 * display_scale))
-        root.geometry(f"{round(676 * display_scale)}x{round(495 * display_scale)}")
+        self.wide_threshold = round(1000 * display_scale)
+        width = min(round(1140 * display_scale), root.winfo_screenwidth() - round(40 * display_scale))
+        height = 422 if width >= self.wide_threshold else 495
+        root.geometry(f"{width}x{round(height * display_scale)}")
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure((0, 1), weight=1, uniform="panes")
         root.rowconfigure(0, weight=1)
@@ -329,7 +340,7 @@ class App:
                   background=[("disabled", style.lookup("TFrame", "background") or "#eeeeee")],
                   foreground=[("disabled", style.lookup("TLabel", "foreground", ("disabled",)) or "#767676")])
         style.configure("Action.TButton", anchor="center", padding=(10, 4))
-        self.action_arrow = down_arrow_icon(root, style.lookup("TButton", "foreground") or "black")
+        self.down_arrow, self.right_arrow = action_arrows(root, style.lookup("TButton", "foreground") or "black")
         left = ttk.LabelFrame(root, text="Meld submitted work", padding=(14, 8), style="Pane.TLabelframe")
         right = ttk.LabelFrame(root, text="Unmeld marked work", padding=(14, 8), style="Pane.TLabelframe")
         left.grid(row=0, column=0, padx=(14, 6), pady=(10, 4), sticky="nsew")
@@ -343,34 +354,27 @@ class App:
         self.source_menu.add_command(label="ZIP file…", command=self.pick_zip)
         self.tooltips.attach_menu(self.source_menu, ("Browse for an extracted submissions folder.",
                                                     "Browse for a Moodle submissions ZIP."))
-        self.source_zone.grid(row=0, column=0, sticky="nsew")
         self.pdf_zone = DropField(
             right, "Drop a marked PDF here" if drops_enabled else "Choose a marked PDF", self.pick_pdf, self.tooltips,
             lambda: f"{self.pdf.name}\nClick or press Enter to choose another marked PDF." if self.pdf else
             "Click or press Enter to choose the saved marking PDF.")
-        self.pdf_zone.grid(row=0, column=0, sticky="nsew")
         self.source_zone.bind("<Configure>", lambda event: show_filename(event.widget, self.source))
         self.pdf_zone.bind("<Configure>", lambda event: show_filename(event.widget, self.pdf))
         self.meld_button = self.button(left, "Meld", self.start_meld, "Combine the submissions and save the marking PDF.",
-                                       image=self.action_arrow, compound="right", width=9, style="Action.TButton")
+                                       style="Action.TButton")
         self.unmeld_button = self.button(right, "Unmeld", self.start_unmeld, "Return the saved annotations and export any scores.",
-                                         image=self.action_arrow, compound="right", width=9, style="Action.TButton")
-        for button in (self.meld_button, self.unmeld_button):
-            button.grid(row=1, column=0, pady=5)
+                                         style="Action.TButton")
         self.meld_result = ResultBox(left, self.file_icons["pdf"], self.file_icons["pdf_disabled"],
                                      self.tooltips, drops_enabled, "Melded PDF will appear here")
         self.unmeld_result = ResultBox(right, self.file_icons["folder"], self.file_icons["folder_disabled"],
                                        self.tooltips, drops_enabled, "Feedback folder will appear here")
-        self.meld_result.grid(row=2, column=0, sticky="nsew")
-        self.unmeld_result.grid(row=2, column=0, sticky="nsew")
-
-        # Keep the input, action and output aligned when only one result is ready.
-        zone_height = max(root.winfo_pixels("35p"), self.source_zone.winfo_reqheight(), self.pdf_zone.winfo_reqheight())
+        self.zone_height = max(root.winfo_pixels("35p"), self.source_zone.winfo_reqheight(), self.pdf_zone.winfo_reqheight())
         for pane in (left, right):
-            pane.columnconfigure(0, weight=1)
-            pane.rowconfigure(0, minsize=zone_height)
-            pane.rowconfigure(2, minsize=zone_height)
+            pane.rowconfigure(0, minsize=self.zone_height)
             pane.rowconfigure(4, weight=1)
+        self.wide_layout = None
+        self.layout_workflow(width)
+        root.bind("<Configure>", lambda event: self.layout_workflow(event.width) if event.widget is root else None, add="+")
 
         meld_options = ttk.LabelFrame(left, text="Options", style="Section.TLabelframe", padding=(8, 4))
         meld_options.columnconfigure(0, weight=1)
@@ -397,11 +401,11 @@ class App:
 
         for options in (meld_options, return_options):
             options.rowconfigure(0, minsize=self.initials_entry.winfo_reqheight())
-            options.grid(row=3, column=0, sticky="nsew", pady=(8, 0))
+            options.grid(row=3, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
         return_options.rowconfigure(2, minsize=preferences_button.winfo_reqheight() + 3)
 
         questions = ttk.LabelFrame(left, text="Questions", style="Section.TLabelframe", padding=(8, 4))
-        questions.grid(row=4, column=0, sticky="nsew", pady=(6, 0))
+        questions.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(6, 0))
         list_frame, self.list_rows, self.question_canvas = scrolling_rows(
             questions, 120, self.tooltips, "Scroll through the questions.")
         list_frame.pack(fill="both", expand=True)
@@ -443,6 +447,27 @@ class App:
         root_dir = results_root()
         self.marking_dir = root_dir / "Marking"
         self.feedback_dir = root_dir / "Feedback"
+
+    def layout_workflow(self, width):
+        wide = width >= self.wide_threshold
+        if wide == self.wide_layout:
+            return
+        self.wide_layout = wide
+        for zone, action, result in ((self.source_zone, self.meld_button, self.meld_result),
+                                     (self.pdf_zone, self.unmeld_button, self.unmeld_result)):
+            pane = zone.master
+            pane.columnconfigure(0, weight=1, uniform="fields" if wide else "")
+            pane.columnconfigure(2, weight=int(wide), uniform="fields" if wide else "")
+            pane.rowconfigure(2, minsize=0 if wide else self.zone_height)
+            zone.grid(row=0, column=0, sticky="nsew")
+            if wide:
+                action.configure(image=self.right_arrow, compound="bottom", width=8)
+                action.grid(row=0, column=1, padx=6, pady=0)
+                result.grid(row=0, column=2, sticky="nsew")
+            else:
+                action.configure(image=self.down_arrow, compound="right", width=9)
+                action.grid(row=1, column=0, padx=0, pady=5)
+                result.grid(row=2, column=0, sticky="nsew")
 
     def button(self, parent, text, command, tip, **options):
         button = ttk.Button(parent, text=text, command=command, **options)

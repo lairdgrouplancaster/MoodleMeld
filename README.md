@@ -18,7 +18,7 @@ Drop that copy on the right and click **Unmeld**. MoodleMeld reads the mode from
 
 ## Mark an assignment with scores
 
-Selecting a submissions folder or ZIP enables **Options** and **Questions** on the left. Selecting a marking PDF enables the right-hand **Options** and **Unmeld** button. Choose your settings, then click **Unmeld**.
+Start by dropping an input into either dashed field, or click the field to browse. A submissions folder or ZIP enables **Meld** and its settings. A marking PDF enables **Unmeld** and its settings.
 
 1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try MoodleMeld with the original examples, use the [sample ZIP](samples/Sample%20data.zip) or the [extracted submissions folder](samples/Sample%20data/).
 2. **Meld.** Drop the ZIP into the dashed field at the top left. You can also click the field to browse, or tab to it and press Enter. In the **Questions** box, set **Q1** to **10** and **Q2** to **5** for this example. You can rename questions or use **+** to add another. Under **Options**, leave **Show ID numbers on submissions** ticked to include the Moodle number on each marking sheet, or untick it to hide the number. Click **Meld**. MoodleMeld saves the PDF automatically. Double-click the result under the button to start marking, or drag it to copy it elsewhere.

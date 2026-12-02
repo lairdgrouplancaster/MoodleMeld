@@ -51,7 +51,7 @@ def control(app, caption):
 def test_sections_follow_their_own_input_and_busy_state(app, tmp_path, monkeypatch, source_first):
     def check(meld, unmeld):
         meld_controls = [control(app, label) for label in
-                         ("Show names on submissions", "Show ID numbers on submissions", "Preferences…", "+")]
+                         ("Meld", "Show names on submissions", "Show ID numbers on submissions", "Preferences…", "+")]
         meld_controls.extend(widget for row in app.questions for widget in row)
         assert all(widget.instate(["!disabled" if meld else "disabled"]) for widget in meld_controls)
         for label in ("Unmeld", "Add marker initials to marksheets", "Zip unmelded folder"):

@@ -48,7 +48,7 @@ def configure_drop_fields(root, style):
 
 class DropField(ttk.Label):
     def __init__(self, parent, text, browse, tooltips, tip):
-        super().__init__(parent, text=text, style="DropField.TLabel", anchor="center", takefocus=True)
+        super().__init__(parent, text=text, style="DropField.TLabel", anchor="center", takefocus=True, cursor="hand2")
         self.tooltips = tooltips
         tooltips.attach(self, tip)
 

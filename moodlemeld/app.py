@@ -335,8 +335,8 @@ class App:
         left.grid(row=0, column=0, padx=(14, 6), pady=(10, 4), sticky="nsew")
         right.grid(row=0, column=1, padx=(6, 14), pady=(10, 4), sticky="nsew")
         self.source_zone = DropField(
-            left, "Drop folder or .zip here" if drops_enabled else "Choose a folder or ZIP", self.choose_source, self.tooltips,
-            lambda: f"{self.source.name}\nChoose another folder or ZIP." if self.source and self.source.name else
+            left, "Drop a folder or ZIP here" if drops_enabled else "Choose a folder or ZIP", self.choose_source, self.tooltips,
+            lambda: f"{self.source.name}\nClick or press Enter to choose another folder or ZIP." if self.source and self.source.name else
             "Click or press Enter to choose a Moodle submissions folder or ZIP.")
         self.source_menu = tk.Menu(self.source_zone, tearoff=False)
         self.source_menu.add_command(label="Folder…", command=self.pick_folder)
@@ -345,8 +345,8 @@ class App:
                                                     "Browse for a Moodle submissions ZIP."))
         self.source_zone.grid(row=0, column=0, sticky="nsew")
         self.pdf_zone = DropField(
-            right, "Drop marked pdf here" if drops_enabled else "Choose a marked PDF", self.pick_pdf, self.tooltips,
-            lambda: f"{self.pdf.name}\nChoose another marked PDF." if self.pdf else
+            right, "Drop a marked PDF here" if drops_enabled else "Choose a marked PDF", self.pick_pdf, self.tooltips,
+            lambda: f"{self.pdf.name}\nClick or press Enter to choose another marked PDF." if self.pdf else
             "Click or press Enter to choose the saved marking PDF.")
         self.pdf_zone.grid(row=0, column=0, sticky="nsew")
         self.source_zone.bind("<Configure>", lambda event: show_filename(event.widget, self.source))
@@ -467,8 +467,10 @@ class App:
             for child in widget.winfo_children():
                 set_enabled(child, enabled)
 
+        meld_ready = self.source is not None and not self.busy
         for section in self.meld_sections:
-            set_enabled(section, self.source is not None and not self.busy)
+            set_enabled(section, meld_ready)
+        self.meld_button.state(["!disabled" if meld_ready else "disabled"])
         unmeld_ready = self.pdf is not None and not self.busy
         set_enabled(self.unmeld_options, unmeld_ready)
         self.unmeld_button.state(["!disabled" if unmeld_ready else "disabled"])
@@ -603,8 +605,9 @@ class App:
 
     def set_busy(self, busy):
         self.busy = busy
-        for control in (self.source_zone, self.pdf_zone, self.meld_button):
+        for control in (self.source_zone, self.pdf_zone):
             control.state(["disabled"] if busy else ["!disabled"])
+            control.configure(cursor="" if busy else "hand2")
         self.update_section_states()
 
     def clear_status(self):
@@ -674,8 +677,7 @@ class App:
         open_saved_path(self.output_folder, self.root)
 
     def start_meld(self):
-        if self.source is None:
-            messagebox.showinfo("Meld submitted work", "Choose a Moodle folder or ZIP first.", parent=self.root)
+        if self.source is None or self.busy:
             return
         try:
             questions = self.get_questions()

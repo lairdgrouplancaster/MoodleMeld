@@ -78,7 +78,8 @@ def test_native_fields_highlight_accept_and_refuse_file_drops(tmp_path, monkeypa
 
     try:
         left, right = app.source_zone, app.pdf_zone
-        assert (left.cget("text"), right.cget("text")) == ("Drop folder or .zip here", "Drop marked pdf here")
+        assert (left.cget("text"), right.cget("text")) == ("Drop a folder or ZIP here", "Drop a marked PDF here")
+        assert all(str(zone.cget("cursor")) == "hand2" for zone in (left, right))
         for field, path in ((left, folder), (left, archive), (right, marked)):
             assert enter(field) == "copy"
             assert field.instate(["alternate"])

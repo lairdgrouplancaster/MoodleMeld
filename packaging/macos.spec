@@ -2,10 +2,14 @@
 import os
 import platform
 import re
+import sys
 from pathlib import Path
 from tkinter import TclVersion
 
 import tkinterdnd2
+
+sys.path.insert(0, SPECPATH)
+from licence_notices import licence_data
 
 root = Path(SPECPATH).parent
 windows_version = (root / "packaging/windows-version.txt").read_text(encoding="utf-8")
@@ -20,6 +24,7 @@ if TclVersion >= 9 and (dnd_root / (dnd_folder + "-tcl9")).is_dir():
     dnd_folder += "-tcl9"
 analysis = Analysis([str(root / "moodlemeld/__main__.py")], pathex=[str(root)],
                     datas=[(str(dnd_root / dnd_folder), "tkinterdnd2/tkdnd/" + dnd_folder)])
+analysis.datas.extend(licence_data(analysis, root, workpath))
 archive = PYZ(analysis.pure)
 executable = EXE(archive, analysis.scripts, [], exclude_binaries=True,
                  name="MoodleMeld", console=False, upx=False)

@@ -1,0 +1,8 @@
+-r ../requirements.txt
+
+# These wheels are matched to native sources in the downloadable source archive.
+PyMuPDF==1.26.7
+Pillow==13.0.0
+tkinterdnd2==0.7.0
+zxing-cpp==3.2.0.post1
+PyInstaller==6.22.3

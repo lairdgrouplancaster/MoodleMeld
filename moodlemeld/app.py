@@ -16,6 +16,7 @@ from PIL import Image, ImageTk
 
 from .drop_field import DropField, configure_drop_fields
 from .icons import action_arrows, file_type_icons, set_window_icon, set_windows_app_id
+from .licence_dialog import add_help_menu
 from .preferences import edit_thresholds, load_thresholds
 from .results import results_root, save_result
 from .submissions import inspect_submission_pdfs
@@ -323,6 +324,7 @@ class App:
         self.questions = []
         self.buttons = []
         root.title("MoodleMeld")
+        add_help_menu(root)
         display_scale = max(1.0, root.winfo_fpixels("1i") / 96)
         root.minsize(round(664 * display_scale), round(406 * display_scale))
         self.wide_threshold = round(1000 * display_scale)

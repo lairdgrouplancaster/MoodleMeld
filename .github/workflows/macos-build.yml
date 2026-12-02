@@ -25,11 +25,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11.9'
       - name: Install requirements
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install -r requirements.txt 'pyinstaller>=6.16,<7' pytest
+          .venv/bin/python -m pip install -r packaging/release-requirements.txt pytest
       - name: Test the marking workflow
         timeout-minutes: 5
         run: .venv/bin/python -u -m pytest -v -o faulthandler_timeout=45 tests
@@ -42,9 +42,16 @@ jobs:
           extracted="$RUNNER_TEMP/MoodleMeld build test"
           ditto -x -k 'dist/MoodleMeld-macOS-${{ matrix.chip }}.zip' "$extracted"
           bash packaging/test-macos-app.sh "$extracted/MoodleMeld.app" '${{ matrix.arch }}'
+      - name: Collect the source for this download
+        run: |
+          .venv/bin/python packaging/release_source.py \
+            --binary 'dist/MoodleMeld-macOS-${{ matrix.chip }}.zip' \
+            --output 'dist/MoodleMeld-source-macOS-${{ matrix.chip }}.zip'
       - uses: actions/upload-artifact@v4
         with:
           name: MoodleMeld-macOS-${{ matrix.chip }}
-          path: dist/MoodleMeld-macOS-${{ matrix.chip }}.zip
+          path: |
+            dist/MoodleMeld-macOS-${{ matrix.chip }}.zip
+            dist/MoodleMeld-source-macOS-${{ matrix.chip }}.zip
           if-no-files-found: error
           compression-level: 0

@@ -7,6 +7,10 @@ executable="$app/Contents/MacOS/MoodleMeld"
 test "$(uname -m)" = "$arch"
 lipo "$executable" -verify_arch "$arch"
 codesign --verify --deep --strict "$app"
+resources="$app/Contents/Resources"
+test -s "$resources/LICENSE"
+test -s "$resources/THIRD-PARTY-NOTICES.txt"
+test -s "$resources/licences/PyMuPDF/COPYING"
 cd "$(dirname "$app")"
 env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$TMPDIR" "$executable" &
 pid=$!

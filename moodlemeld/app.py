@@ -415,7 +415,7 @@ class App:
         list_frame.pack(fill="both", expand=True)
         self.list_rows.columnconfigure(0, weight=1)
         ttk.Label(self.list_rows, text="Name").grid(row=0, column=0, sticky="w")
-        ttk.Label(self.list_rows, text="Maximum").grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Label(self.list_rows, text="Marks").grid(row=0, column=1, sticky="w", padx=4)
         self.add_button = self.button(self.list_rows, "+", self.add_question, "Add a question to the marking sheet.", width=2)
         self.add_question("Q1", "10")
         self.add_question("Q2", "5")
@@ -582,7 +582,7 @@ class App:
         name = ttk.Entry(self.list_rows, width=9)
         limit = ttk.Entry(self.list_rows, width=8)
         self.tooltips.attach(name, "Name this question on the marking sheet and in the spreadsheet.")
-        self.tooltips.attach(limit, "Enter the maximum score for this question.")
+        self.tooltips.attach(limit, "Enter the number of marks available for this question.")
         used = {row[0].get().strip() for row in self.questions}
         if label is None:
             index = len(used) + 1

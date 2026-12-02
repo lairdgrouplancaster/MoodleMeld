@@ -14,7 +14,7 @@ This guide covers MoodleMeld 1.5. The desktop app includes Python. Find your ver
 ## Mark an assignment
 
 1. **Download the submissions.** In the Moodle assignment’s submissions list, tick **Download submissions in folders**, then choose **Download all submissions**. Keep the ZIP as it is.
-2. **Set up the questions.** Drop the ZIP into **Meld submitted work**. Under **Questions**, give each question a name and a maximum score. Use **+** to add a row (up to 12 questions). To mark with annotations only, click **Remove** on every row.
+2. **Set up the questions.** Drop the ZIP into **Meld submitted work**. Under **Questions**, name each question and enter the marks available in the **Marks** column. Use **+** to add a row (up to 12 questions). To mark with annotations only, click **Remove** on every row.
 3. **Meld.** Click **Meld** and review any warnings about skipped files. When the combined PDF appears in the result box, double-click it to open it.
 4. **Mark and save.** Click a student’s entry on the cover to jump to their work. Annotate the pages in your PDF editor. If you set up questions, fill in the scores and any written feedback on the sheet after each student’s work. Save the editable PDF with its cover and page codes intact.
 5. **Unmeld.** Drop the saved, marked PDF into **Unmeld marked work** and click **Unmeld**. If MoodleMeld flags a score, check it against the displayed marking sheet and enter the correct value.

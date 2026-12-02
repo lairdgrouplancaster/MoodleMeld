@@ -40,7 +40,7 @@ def test_annotation_only_returns_each_annotated_file(submissions, tmp_path, init
         assert len(pdf) == 5  # One index followed by four submitted pages.
         assert [page for _, _, page in pdf.get_toc()] == [2, 5]
         assert [link["page"] for link in pdf[0].get_links()] == [1, 4]
-        assert "Maximum marks" not in pdf[0].get_text()
+        assert "Annotation-only marking" in pdf[0].get_text().splitlines()
         for page in pdf.pages(1):
             assert not list(page.widgets())
             text = next(line for line in page.get_text().splitlines() if line.startswith(("Curie", "Einstein")))

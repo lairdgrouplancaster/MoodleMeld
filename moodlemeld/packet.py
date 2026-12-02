@@ -209,7 +209,7 @@ def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_nu
         if len(sheets) > 1:
             summary += f"   ·   Index page {sheet} of {len(sheets)}"
         _text(page, 28, 68, summary, 10)
-        _text(page, 28, 86, "Maximum marks" if questions else "Annotation-only marking", 9.5,
+        _text(page, 28, 86, "Marks" if questions else "Annotation-only marking", 9.5,
               color=TEAL, bold=True)
         _draw_cell(page, 28, 88, 388, rubric_lines)
         _qr(page, record, size, inset=8)
@@ -252,7 +252,7 @@ def _grading_page(packet, batch, sid, count, questions, identity_stamp):
                            identity_stamp.parent, identity_stamp.number)
     _qr(page, ["MM1", batch, sid, "grades"], 95, inset=18)
     _text(page, 42, 195, MARKING_PROMPT, 12)
-    _table_header(page, 222, "Question", "Maximum")
+    _table_header(page, 222, "Question", "Marks")
     _text(page, 370, 238, "Score", 10, color=TEAL, bold=True)
     row_height = score_row_height(len(questions))
     field_height = min(29, row_height - 8)

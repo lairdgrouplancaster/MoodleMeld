@@ -318,7 +318,7 @@ class App:
         self.show_marker_initials = tk.BooleanVar(root, False)
         self.marker_initials = tk.StringVar(root)
         self.zip_feedback = tk.BooleanVar(root, True)
-        self.warning_thresholds = load_thresholds()
+        self.preferences = load_thresholds()
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.busy = False
         self.questions = []
@@ -389,8 +389,8 @@ class App:
                          "Print the Moodle participant number from each submission folder.").grid(
             row=1, column=0, sticky="w")
         preferences_button = self.button(
-            meld_options, "Preferences…", self.edit_pdf_warnings,
-            "Set the file size and first-page annotation count that trigger a warning.")
+            meld_options, "Preferences…", self.edit_preferences,
+            "Set the maximum PDFs per student folder and the thresholds for PDF warnings.")
         preferences_button.grid(row=2, column=0, sticky="w", pady=(3, 0))
 
         return_options = ttk.LabelFrame(right, text="Options", style="Section.TLabelframe", padding=(8, 4))
@@ -505,10 +505,10 @@ class App:
         self.unmeld_button.state(["!disabled" if unmeld_ready else "disabled"])
         self.update_initials_state()
 
-    def edit_pdf_warnings(self):
-        saved = edit_thresholds(self.root, self.warning_thresholds)
+    def edit_preferences(self):
+        saved = edit_thresholds(self.root, self.preferences)
         if saved is not None:
-            self.warning_thresholds = saved
+            self.preferences = saved
 
     def register_drop(self, widget, is_source):
         widget.drop_target_register(DND_FILES)
@@ -715,13 +715,14 @@ class App:
             messagebox.showerror("Check questions", str(exc), parent=self.root)
             return
         source = self.source
+        preferences = self.preferences
         options = {"show_student_names": self.show_student_names.get(),
-                   "show_student_numbers": self.show_student_numbers.get()}
-        thresholds = self.warning_thresholds
+                   "show_student_numbers": self.show_student_numbers.get(),
+                   "max_pdfs_per_student": preferences.max_pdfs_per_student}
 
         def preflight(progress):
-            plan = scan_submissions(source)
-            warnings = inspect_submission_pdfs(plan, thresholds, progress=progress)
+            plan = scan_submissions(source, max_pdfs_per_student=preferences.max_pdfs_per_student)
+            warnings = inspect_submission_pdfs(plan, preferences, progress=progress)
             return plan, warnings
 
         self.run("Finding submissions…", preflight,

@@ -80,6 +80,25 @@ def test_review_does_not_silently_discard_new_file(tmp_path):
     assert not output.exists()
 
 
+def test_lower_file_limit_applies_per_student_at_scan_and_meld(tmp_path):
+    archive = tmp_path / "class.zip"
+    folder = "Curie Marie_456_assignsubmission"
+    work = pdf_bytes()
+    with ZipFile(archive, "w") as zipped:
+        zipped.writestr(f"{folder}/answer.pdf", work)
+        zipped.writestr(f"{folder}/appendix.PDF", work)
+        zipped.writestr(f"{folder}/notes.txt", b"Read me")
+        zipped.writestr("Einstein Albert_123_assignsubmission/work.pdf", work)
+    plan = scan_submissions(archive, max_pdfs_per_student=2)
+    assert plan.included_count == 2
+    with pytest.raises(ValueError, match=folder):
+        scan_submissions(archive, max_pdfs_per_student=1)
+    output = tmp_path / "marking.pdf"
+    with pytest.raises(ValueError, match=folder):
+        meld(archive, [], output, plan=plan, max_pdfs_per_student=1)
+    assert not output.exists()
+
+
 @pytest.mark.parametrize(("first", "second"), [
     ("Curie Marie_123_assignsubmission", "Einstein Albert_456_assignsubmission"),
     ("Unknown A", "Unknown B"),

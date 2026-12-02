@@ -8,6 +8,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 from moodlemeld import app as ui
+from moodlemeld.preferences import WarningThresholds
 
 
 @pytest.fixture
@@ -17,6 +18,7 @@ def app(monkeypatch, tmp_path):
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()
+    monkeypatch.setattr(ui, "load_thresholds", WarningThresholds)
     monkeypatch.setattr(ui, "results_root", lambda: tmp_path / "results")
     def save(directory, name, write):
         path = directory / name
@@ -143,8 +145,10 @@ def test_meld_controls_pass_name_and_number_independently(app, tmp_path, monkeyp
     submit.invoke()
     args = (tmp_path, app.get_questions(), output)
     assert meld.call_args_list == [
-        call(*args, show_student_names=True, show_student_numbers=False, plan=app.plan, progress=app.report),
-        call(*args, show_student_names=False, show_student_numbers=True, plan=app.plan, progress=app.report),
+        call(*args, show_student_names=True, show_student_numbers=False, max_pdfs_per_student=9,
+             plan=app.plan, progress=app.report),
+        call(*args, show_student_names=False, show_student_numbers=True, max_pdfs_per_student=9,
+             plan=app.plan, progress=app.report),
     ]
 
 
@@ -194,7 +198,7 @@ def test_empty_question_list_melds_annotations_and_adding_a_question_restores_sc
         remove.invoke()
     control(app, "Meld").invoke()
     meld.assert_called_once_with(tmp_path, [], output, show_student_names=False, show_student_numbers=True,
-                                 plan=app.plan, progress=app.report)
+                                 max_pdfs_per_student=9, plan=app.plan, progress=app.report)
     app.add_button.invoke()
     error = Mock()
     monkeypatch.setattr(ui.messagebox, "showerror", error)
@@ -301,9 +305,7 @@ def test_no_eligible_pdfs_stops_and_unknown_names_do_not_prompt(app, tmp_path, m
 
 @pytest.mark.parametrize("accept", [False, True])
 def test_preferences_apply_to_meld_and_pdf_warnings_can_be_reviewed(app, tmp_path, monkeypatch, accept):
-    from moodlemeld.preferences import WarningThresholds
-
-    thresholds = WarningThresholds(size_mib=2.5, first_page_annotations=0)
+    thresholds = WarningThresholds(size_mib=2.5, first_page_annotations=0, max_pdfs_per_student=14)
     edit = Mock(side_effect=[thresholds, None])
     monkeypatch.setattr(ui, "edit_thresholds", edit)
     app.select(tmp_path, True)
@@ -320,11 +322,12 @@ def test_preferences_apply_to_meld_and_pdf_warnings_can_be_reviewed(app, tmp_pat
     meld = Mock()
     monkeypatch.setattr(ui, "meld", meld)
     app.start_meld()
+    ui.scan_submissions.assert_called_once_with(tmp_path, max_pdfs_per_student=14)
     ui.inspect_submission_pdfs.assert_called_once_with(app.plan, thresholds, progress=app.report)
     assert "1 PDF may be slow" in confirm.call_args.args[0]
     assert confirm.call_args.args[1:] == (details, "Meld 1 submission")
     if accept:
-        meld.assert_called_once()
+        assert meld.call_args.kwargs["max_pdfs_per_student"] == 14
         app.finished.assert_called_once_with("Marking PDF saved for 1 submission.", app.meld_result, output, details)
     else:
         meld.assert_not_called()

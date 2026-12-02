@@ -14,6 +14,7 @@ import xlsxwriter
 
 from .marks import format_mark, sum_marks
 from .packet import create_packet
+from .preferences import DEFAULT_MAX_PDFS_PER_STUDENT
 from .progress import ProgressCallback, report
 from .student_identity import student_details as _student_details
 from .submissions import SubmissionPlan, identity_warnings, scan_submissions
@@ -34,6 +35,7 @@ def _check_replacement(destination: Path, confirmed: os.stat_result) -> None:
 
 def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
          show_student_names: bool = False, show_student_numbers: bool = False,
+         max_pdfs_per_student: int = DEFAULT_MAX_PDFS_PER_STUDENT,
          replace_existing: os.stat_result | None = None, plan: SubmissionPlan | None = None,
          progress: ProgressCallback | None = None) -> None:
     target = destination
@@ -46,7 +48,8 @@ def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
     elif destination.exists():
         raise FileExistsError(f"Choose a new filename. {destination.name} already exists.")
     report(progress, "Finding submissions…")
-    current = scan_submissions(source, previous_output=destination if replace_existing is not None else None)
+    current = scan_submissions(source, previous_output=destination if replace_existing is not None else None,
+                               max_pdfs_per_student=max_pdfs_per_student)
     if plan is not None and plan != current:
         raise ValueError("The submission folders or files changed after review. Click Meld again to review them.")
     if not current.included_count:
@@ -59,7 +62,8 @@ def meld(source: Path, questions: list[tuple[str, float]], destination: Path, *,
                 raise ValueError("Choose an output separate from the original student PDFs.")
         staged = scratch / "packet.pdf"
         create_packet(submissions, questions, staged, show_student_names=show_student_names,
-                      show_student_numbers=show_student_numbers, progress=progress)
+                      show_student_numbers=show_student_numbers, max_pdfs_per_student=max_pdfs_per_student,
+                      progress=progress)
         report(progress, "Saving marking PDF…")
         if replace_existing is not None:
             _check_replacement(destination, replace_existing)

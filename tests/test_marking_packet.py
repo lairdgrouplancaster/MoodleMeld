@@ -1,6 +1,7 @@
 """Regressions for annotated, flattened and rearranged marking packets."""
 
 import os
+import re
 import shutil
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -356,6 +357,59 @@ def test_nine_pdfs_round_trip_in_one_student_folder(tmp_path):
     shutil.copyfile(folder / names[-1], folder / "Answer 10.pdf")
     with pytest.raises(ValueError, match="1 to 9 PDFs"):
         meld(inputs, QUESTIONS, tmp_path / "too-many.pdf")
+
+
+def test_raised_file_limit_preserves_a_submission_across_cover_pages(tmp_path):
+    inputs = tmp_path / "inputs"
+    names = [f"Answer {number:02}.pdf" for number in range(1, 46)]
+    other_names = names[:15]
+    for folder, filenames in ((CURIE, other_names), (EINSTEIN, names)):
+        directory = inputs / folder
+        directory.mkdir(parents=True)
+        for name in filenames:
+            with pymupdf.open() as source:
+                source.new_page().insert_text((50, 120), f"{folder} / {name}")
+                source.save(directory / name)
+    packet = tmp_path / "marking.pdf"
+    meld(inputs, [], packet, max_pdfs_per_student=len(names))
+    reordered = tmp_path / "marked.pdf"
+    incomplete = tmp_path / "missing-tail.pdf"
+    with pymupdf.open(packet) as doc:
+        covers = len(doc) - len(names) - len(other_names)
+        assert covers >= 2
+        first_einstein = covers + len(other_names)
+        assert [(level, start - 1) for level, _, start in doc.get_toc()] == [
+            (1, covers), (1, first_einstein)]
+        linked_covers = [cover.number for cover in doc.pages(0, covers)
+                         if any(link["page"] == first_einstein for link in cover.get_links())]
+        assert len(linked_covers) >= 2
+        first_tail_file = min(map(int, re.findall(r"^File (\d+)$", doc[covers - 1].get_text(), re.MULTILINE)))
+        assert first_tail_file > 1
+        doc[first_einstein + 9].add_text_annot((50, 180), "Remember the units")
+        doc.select(list(reversed(range(len(doc)))))
+        doc.save(reordered)
+    with pymupdf.open(packet) as doc:
+        # Losing the last index fragment and all its pages must still be detected.
+        doc.select([*range(covers - 1), *range(covers, first_einstein + first_tail_file - 1)])
+        assert len(doc) >= len(names)  # The declared file count still fits in the shortened PDF.
+        doc.save(incomplete)
+
+    with pytest.raises(ValueError):
+        inspect_packet(incomplete)
+    reviewed = inspect_packet(reordered)
+    assert [(student.folder, list(student.files)) for student in reviewed.students] == [
+        (CURIE, other_names), (EINSTEIN, names)]
+    result = tmp_path / "results"
+    export_packet(reordered, reviewed, {}, result)
+    with ZipFile(result / "Feedback.zip") as archive:
+        assert set(archive.namelist()) == ({f"{EINSTEIN}/{name}" for name in names}
+                                          | {f"{CURIE}/{name}" for name in other_names})
+    for name in names:
+        with pymupdf.open(result / "Feedback" / EINSTEIN / name) as returned:
+            assert f"{EINSTEIN} / {name}" in returned[0].get_text()
+            if name == names[9]:
+                page = returned[0]
+                assert [a.info["content"] for a in page.annots()] == ["Remember the units"]
 
 
 @pytest.mark.parametrize("dpi", [72, 96, 144])

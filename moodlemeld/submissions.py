@@ -10,7 +10,7 @@ from zipfile import BadZipFile, ZipFile
 
 import pymupdf
 
-from .preferences import WarningThresholds
+from .preferences import DEFAULT_MAX_PDFS_PER_STUDENT, WarningThresholds
 from .progress import ProgressCallback, report
 from .student_identity import student_details
 from .unpack import safe_component
@@ -213,7 +213,16 @@ def _roster_root(pdf_folders, folders):
         base = child
 
 
-def scan_submissions(source, *, previous_output=None):
+def check_pdf_count(folder, count, maximum):
+    if type(maximum) is not int or maximum < 1:
+        raise ValueError("Enter a positive whole number for the maximum PDFs per student folder.")
+    if not 1 <= count <= maximum:
+        allowed = "1 PDF" if maximum == 1 else f"1 to {maximum} PDFs"
+        raise ValueError(f"{folder} contains {count} PDFs. Each student folder must contain {allowed}. "
+                         "You can change the maximum in Preferences.")
+
+
+def scan_submissions(source, *, previous_output=None, max_pdfs_per_student=DEFAULT_MAX_PDFS_PER_STUDENT):
     """Read names and PDF file metadata, including empty directories recorded in a ZIP."""
     source = Path(source)
     folders = set()
@@ -253,6 +262,7 @@ def scan_submissions(source, *, previous_output=None):
             skipped.append(folder.name)
             continue
         paths = sorted(pdfs[folder], key=lambda p: p.name.casefold())
+        check_pdf_count(folder.name, len(paths), max_pdfs_per_student)
         groups.append((folder.name, tuple(files[path][0] for path in paths)))
         fingerprints.extend(files[path][1] for path in paths)
         if _unknown(folder.name):

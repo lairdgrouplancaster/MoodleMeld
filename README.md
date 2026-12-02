@@ -13,7 +13,7 @@ This guide covers MoodleMeld 1.5. The desktop app includes Python. Find your ver
 
 ## Mark an assignment
 
-1. **Download the submissions.** In the Moodle assignment’s submissions list, tick **Download submissions in folders**, then choose **Download all submissions**. Keep the ZIP as it is. MoodleMeld accepts up to nine PDFs per student folder.
+1. **Download the submissions.** In the Moodle assignment’s submissions list, tick **Download submissions in folders**, then choose **Download all submissions**. Keep the ZIP as it is.
 2. **Set up the questions.** Drop the ZIP into **Meld submitted work**. Under **Questions**, give each question a name and a maximum score. Use **+** to add a row (up to 12 questions). To mark with annotations only, click **Remove** on every row.
 3. **Meld.** Click **Meld** and review any warnings about skipped files. When the combined PDF appears in the result box, double-click it to open it.
 4. **Mark and save.** Click a student’s entry on the cover to jump to their work. Annotate the pages in your PDF editor. If you set up questions, fill in the scores and any written feedback on the sheet after each student’s work. Save the editable PDF with its cover and page codes intact.
@@ -31,4 +31,4 @@ This guide covers MoodleMeld 1.5. The desktop app includes Python. Find your ver
 | **Show ID numbers on submissions** | Shows the Moodle participant number from each submission folder. On by default. |
 | **Add marker initials to marksheets** | Prints your initials beside the total on each returned sheet. For annotation-only marking, they appear on the first page of each returned PDF. |
 | **Zip unmelded folder** | Creates `Feedback.zip` for Moodle alongside the individual feedback files. On by default. |
-| **Preferences…** | Sets when MoodleMeld warns that a PDF may be slow to mark. The defaults are over 10 MiB per file or more than five annotations on its first page. |
+| **Preferences…** | Set **Maximum PDFs per student folder** (default 9) for future melds. You can also change when MoodleMeld warns that a PDF may be slow to mark (over 10 MiB per file or more than five annotations on its first page by default). |

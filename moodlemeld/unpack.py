@@ -8,7 +8,7 @@ import unicodedata
 import zlib
 from collections import defaultdict
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path, PureWindowsPath
 
@@ -146,16 +146,24 @@ def _pairs(items, description):
         yield item
 
 
-def _index_files(folder, entries, limit):
-    filenames = set()
-    files = []
-    for name, pages in _pairs(entries, "file list"):
-        key = name_key(name)
-        if key in filenames or not key.endswith(".pdf"):
-            raise ValueError(f"Duplicate or non-PDF filename in {folder!r}: {name!r}.")
-        filenames.add(key)
-        files.append((name, _integer(pages, "source page count", limit)))
-    return files
+@dataclass
+class _SubmissionIndex:
+    count: int
+    folder: str
+    file_count: int
+    questions: list
+    files: dict[int, tuple[str, int]] = field(default_factory=dict)
+    filenames: set[str] = field(default_factory=set)
+
+    def add_files(self, entries, first_file, page_limit):
+        for number, (name, pages) in enumerate(_pairs(entries, "file list"), first_file):
+            if number > self.file_count or number in self.files:
+                raise ValueError(f"Unexpected or duplicate file number {number} in {self.folder!r}.")
+            key = name_key(name)
+            if key in self.filenames or not key.endswith(".pdf"):
+                raise ValueError(f"Duplicate or non-PDF filename in {self.folder!r}: {name!r}.")
+            self.filenames.add(key)
+            self.files[number] = (name, _integer(pages, "source page count", page_limit))
 
 
 def _index_questions(entries):
@@ -193,7 +201,7 @@ def _cover_contents(encoded):
     return data
 
 
-def _read_index(label, limit):
+def _read_index(label, limit, indexes):
     count = _integer(label[4], "submission count", limit)
     if label[3] == "index":
         # Each index in the first prototype described one submission.
@@ -205,11 +213,19 @@ def _read_index(label, limit):
     if not isinstance(submissions, list) or not submissions:
         raise ValueError("The printed index contains no submissions.")
     for row in submissions:
-        if not isinstance(row, list) or len(row) != 3:
+        if not isinstance(row, list) or len(row) not in (3, 5) or not isinstance(row[2], list):
             raise ValueError("Invalid submission entry in the printed index.")
         sid = _integer(row[0], "submission number", count)
         folder = safe_name(row[1])
-        yield sid, (count, folder, _index_files(folder, row[2], limit), questions)
+        first_file, file_count = row[3:] if len(row) == 5 else (1, len(row[2]))
+        file_count = _integer(file_count, "file count", limit)
+        first_file = _integer(first_file, "first file number", file_count)
+        index = indexes.get(sid)
+        if index is None:
+            index = indexes[sid] = _SubmissionIndex(count, folder, file_count, questions)
+        elif (index.count, index.folder, index.file_count, index.questions) != (count, folder, file_count, questions):
+            raise ValueError(f"The index entries for S{sid:03d} disagree.")
+        index.add_files(row[2], first_file, limit)
 
 
 def _field_tree(doc):
@@ -342,10 +358,7 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
                         raise ValueError(f"Duplicate index page {sheet} on PDF pages {cover_sheets[sheet]} and {number}.")
                     cover_sheets[sheet] = number
                 try:
-                    for sid, entry in _read_index(label, doc.page_count):
-                        if sid in indexes:
-                            raise ValueError(f"Duplicate index for S{sid:03d}.")
-                        indexes[sid] = entry
+                    _read_index(label, doc.page_count, indexes)
                 except ValueError as exc:
                     raise ValueError(f"Index on PDF page {number}. {exc}") from exc
                 continue
@@ -357,10 +370,9 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
                 if key in pages:
                     message = (f"Duplicate page {pageno} in file {fileno} of S{sid:03d} "
                                f"on PDF pages {pages[key] + 1} and {number}.")
-                    if sid in indexes:
-                        _, folder, files, _ = indexes[sid]
-                        if fileno <= len(files):
-                            message += f" Check {folder}/{files[fileno - 1][0]}."
+                    if sid in indexes and fileno in indexes[sid].files:
+                        index = indexes[sid]
+                        message += f" Check {index.folder}/{index.files[fileno][0]}."
                     raise ValueError(message)
                 pages[key] = page.number
             elif kind == "grades" and len(label) == 4:
@@ -376,7 +388,8 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
         for sheet in range(1, len(cover_sheets) + 1):
             if sheet not in cover_sheets:
                 raise ValueError(f"Missing page {sheet} of the printed index.")
-        count, _, _, questions = next(iter(indexes.values()))
+        first_index = next(iter(indexes.values()))
+        count, questions = first_index.count, first_index.questions
         if questions:
             report(progress, "Checking marking sheets…")
             reachable, duplicates = _field_tree(doc)
@@ -384,9 +397,12 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
         for sid in range(1, count + 1):
             if sid not in indexes:
                 raise ValueError(f"Missing index entry for S{sid:03d}.")
-            n, folder, files, scheme = indexes.pop(sid)
-            if n != count or scheme != questions:
+            index = indexes.pop(sid)
+            folder = index.folder
+            if index.count != count or index.questions != questions:
                 raise ValueError(f"The packet size or marking scheme differs on the index for {folder!r}.")
+            if len(index.files) != index.file_count:
+                raise ValueError(f"Missing files in the printed index for {folder!r}.")
             key = name_key(folder)
             if key in folders:
                 raise ValueError(f"Two submissions have the same output folder {folder!r}.")
@@ -399,7 +415,8 @@ def inspect_packet(pdf: Path, *, progress: ProgressCallback | None = None) -> Pa
                 grade_page = grades.pop(sid)
                 scores, issues = _read_grades(doc[grade_page], sid, questions, reachable, duplicates)
             file_pages = {}
-            for file_no, (name, page_count) in enumerate(files, 1):
+            for file_no in range(1, index.file_count + 1):
+                name, page_count = index.files[file_no]
                 order = []
                 for number in range(1, page_count + 1):
                     identity = (sid, file_no, number)

@@ -19,8 +19,10 @@ from qrcode.exceptions import DataOverflowError
 from .marking_layout import MARKING_PROMPT, SCORE_TABLE_TOP, score_row_height, total_top
 from .page_codes import compact_page_id
 from .pdf_pages import append_pages
+from .preferences import DEFAULT_MAX_PDFS_PER_STUDENT
 from .progress import ProgressCallback, report
 from .student_identity import student_label
+from .submissions import check_pdf_count
 from .unpack import name_key
 
 
@@ -91,10 +93,10 @@ def _wrap_cell(text, width, font):
     return lines
 
 
-def _cover_rows(files, student, font, show_filenames):
+def _cover_rows(files, student, font, show_filenames, first_file):
     rows = []
-    for number, (filename, pages) in enumerate(files, 1):
-        student_lines = _wrap_cell(student, 235, font) if number == 1 else []
+    for number, (filename, pages) in enumerate(files, first_file):
+        student_lines = _wrap_cell(student, 235, font) if number == first_file else []
         file_lines = _wrap_cell(filename if show_filenames else f"File {number}", 244, font)
         height = 13 * max(len(student_lines), len(file_lines)) + 5
         rows.append((student_lines, file_lines, pages, height))
@@ -139,40 +141,64 @@ def _identity_stamps(stamps, submissions, show_names, show_numbers):
 def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_numbers=False):
     font = pymupdf.Font("helv")
     titles = {}
-    rows = {}
-    for sid, folder, files in entries:
+    for sid, folder, _ in entries:
         identity = student_label(folder, show_names, show_numbers)
         titles[sid] = f"S{sid:03d}" + (f" · {identity}" if identity else "")
-        rows[sid] = _cover_rows(files, titles[sid], font, show_names and show_numbers)
     rubric = "    ·    ".join(f"{label} / {maximum:g}" for label, maximum in questions)
     rubric_lines = _wrap_cell(rubric, 379, font)
     heading_end = 88 + 13 * len(rubric_lines) + 5
     total = len(entries)
     file_count = sum(len(files) for _, _, files in entries)
     sheets = []
-    start = 0
-    while start < total:
-        best = None
+    student_index = offset = 0
+    while student_index < total:
+        blocks, records = [], []
         height = 0
-        for stop in range(start + 1, total + 1):
-            sid = entries[stop - 1][0]
-            height += sum(row[-1] for row in rows[sid])
-            record, modules = _cover_code(batch, len(sheets) + 1, total, questions, entries[start:stop])
-            size = modules * 1.45
-            # An unusually long individual record can use the original index's
-            # 1.15 pt modules. Normal rosters paginate at the more generous size.
-            if stop == start + 1 and size > 158 and modules * 1.15 <= 158:
-                size = 158
-            table_top = max(heading_end, 14 + size)
-            if size > 158 or table_top + 19 + height > A4_HEIGHT - 28:
+        while student_index < total:
+            sid, folder, files = entries[student_index]
+
+            def fit(end):
+                if heading_end + 19 + height + (end - offset) * 18 > A4_HEIGHT - 28:
+                    return None  # Every file takes at least one 18-point row.
+                part = files[offset:end]
+                rows = _cover_rows(part, titles[sid], font, show_names and show_numbers, offset + 1)
+                new_height = height + sum(row[-1] for row in rows)
+                entry = [sid, folder, part]
+                if offset or end < len(files):
+                    # Both ends of the file range can be checked after reordering,
+                    # including when the last cover and its work are both missing.
+                    entry.extend([offset + 1, len(files)])
+                code, modules = _cover_code(batch, len(sheets) + 1, total, questions, records + [entry])
+                qr_size = modules * 1.45
+                if not blocks and qr_size > 158 and modules * 1.15 <= 158:
+                    qr_size = 158
+                top = max(heading_end, 14 + qr_size)
+                if qr_size > 158 or top + 19 + new_height > A4_HEIGHT - 28:
+                    return None
+                return end, rows, entry, code, qr_size, top, new_height
+
+            # Try the original complete record first. A partial record needs
+            # extra range metadata and can occupy more QR modules.
+            best = fit(len(files))
+            if best is None and not blocks:
+                for end in range(offset + 1, len(files)):
+                    candidate = fit(end)
+                    if candidate is None:
+                        break
+                    best = candidate
+            if best is None:
+                if blocks:
+                    break
+                raise ValueError(f"The filename or question labels for {folder!r} exceed one index page.")
+            end, rows, entry, record, size, table_top, height = best
+            blocks.append((sid, rows))
+            records.append(entry)
+            if end < len(files):
+                offset = end
                 break
-            best = (stop, record, size, table_top)
-        if best is None:
-            folder = entries[start][1]
-            raise ValueError(f"The file list or question labels for {folder!r} exceed one index page.")
-        stop, record, size, table_top = best
-        sheets.append((entries[start:stop], record, size, table_top))
-        start = stop
+            student_index += 1
+            offset = 0
+        sheets.append((blocks, record, size, table_top))
 
     navigation = []
     for sheet, (group, record, size, y) in enumerate(sheets, 1):
@@ -192,28 +218,29 @@ def _index_pages(index_pdf, batch, entries, questions, show_names=False, show_nu
                          (531, "Pages")]:
             _text(page, x, y + 13, title, 9.5, color=TEAL, bold=True)
         y += 19
-        for sid, _, _ in group:
+        for sid, rows in group:
             top = y
-            for student_lines, file_lines, pages, height in rows[sid]:
+            for student_lines, file_lines, pages, height in rows:
                 _draw_cell(page, 28, y + 2, 241, student_lines)
                 _draw_cell(page, 273, y + 2, 252, file_lines)
                 _text(page, 531, y + 13, str(pages), 9.5)
                 y += height
             page.draw_line((24, y), (571, y), color=RULE, width=0.45)
-            navigation.append((page.number, pymupdf.Rect(24, top, 571, y), titles[sid]))
-    return navigation
+            navigation.append((page.number, pymupdf.Rect(24, top, 571, y), sid))
+    return navigation, list(titles.values())
 
 
-def _link_submissions(packet, navigation, first_pages, cover_count):
+def _link_submissions(packet, navigation, titles, first_pages, cover_count):
     # The final packet now contains every destination. Bookmarks use one-based pages.
     page_numbers = [cover_count + first + 1 for first in first_pages]
-    packet.set_toc([[1, title, number] for (_, _, title), number in zip(navigation, page_numbers)])
+    packet.set_toc([[1, title, number] for title, number in zip(titles, page_numbers)])
     pdf = pymupdf._as_pdf_document(packet)
-    for (cover, rect, _), number, bookmark in zip(navigation, page_numbers, packet.get_outline_xrefs()):
-        # MuPDF converts the displayed top-left to PDF coordinates, including the
-        # target page's rotation and crop offsets. A null zoom keeps the reader's zoom.
-        destination = f"#page={number}&zoom=nan,0,0"
-        packet[cover]._pdf_page().pdf_create_link(pymupdf.mupdf.FzRect(*rect), destination)
+    # MuPDF converts the displayed top-left to PDF coordinates, including the
+    # target page's rotation and crop offsets. A null zoom keeps the reader's zoom.
+    destinations = [f"#page={number}&zoom=nan,0,0" for number in page_numbers]
+    for cover, rect, sid in navigation:
+        packet[cover]._pdf_page().pdf_create_link(pymupdf.mupdf.FzRect(*rect), destinations[sid - 1])
+    for bookmark, destination in zip(packet.get_outline_xrefs(), destinations):
         pdf.pdf_load_object(bookmark).pdf_dict_puts("A", pdf.pdf_new_action_from_link(destination))
 
 
@@ -300,7 +327,7 @@ def _page_id_strip(band, batch, sid, file_number, page_number, page_count):
         code = zxingcpp.create_barcode(record, zxingcpp.BarcodeFormat.DataMatrix, version=27)
         module_size = 1.5
     else:
-        # Longer page or student numbers still fit the variable-width rectangular QR.
+        # Longer file, page or student numbers use the rectangular QR.
         record = f"MM1P:{batch.upper()}:{sid}:{file_number}:{page_number}"
         code = zxingcpp.create_barcode(record, zxingcpp.BarcodeFormat.RMQRCode, version=34)
         module_size = 1.25
@@ -425,7 +452,7 @@ def _tag_page(packet, index, batch, sid, file_number, page_number, page_count, p
     page.set_rotation(rotation)
 
 
-def _validate_inputs(submissions, questions):
+def _validate_inputs(submissions, questions, max_pdfs_per_student):
     if not submissions:
         raise ValueError("Choose at least one Moodle submission.")
     if len(questions) > 12:
@@ -445,8 +472,7 @@ def _validate_inputs(submissions, questions):
         if key in seen:
             raise ValueError(f"Duplicate Moodle folder name: {folder}")
         seen.add(key)
-        if not 1 <= len(paths) <= 9:
-            raise ValueError(f"Each student folder must contain 1 to 9 PDFs ({folder}).")
+        check_pdf_count(folder, len(paths), max_pdfs_per_student)
         keys = [name_key(Path(path).name) for path in paths]
         if not all(key.endswith(".pdf") for key in keys):
             raise ValueError(f"Only PDF files can be included in {folder}.")
@@ -502,10 +528,11 @@ def create_packet(
     *,
     show_student_names: bool = False,
     show_student_numbers: bool = False,
+    max_pdfs_per_student: int = DEFAULT_MAX_PDFS_PER_STUDENT,
     progress: ProgressCallback | None = None,
 ) -> None:
     """Write an indexed, interactive packet without modifying the source PDFs."""
-    _validate_inputs(submissions, questions)
+    _validate_inputs(submissions, questions, max_pdfs_per_student)
     destination = Path(destination)
     if destination.resolve() in {Path(p).resolve() for _, paths in submissions for p in paths}:
         raise ValueError("Choose a destination separate from the original submissions.")
@@ -527,9 +554,9 @@ def create_packet(
             if questions:
                 _grading_page(packet, batch, sid, len(submissions), questions, identity_stamp)
         report(progress, "Building the submission index…")
-        navigation = _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
+        navigation, titles = _index_pages(index_pdf, batch, entries, questions, show_student_names, show_student_numbers)
         packet.insert_pdf(index_pdf, start_at=0)
-        _link_submissions(packet, navigation, first_pages, len(index_pdf))
+        _link_submissions(packet, navigation, titles, first_pages, len(index_pdf))
         packet.set_page_labels([{"startpage": 0, "prefix": "", "style": "D", "firstpagenum": 1}])
         packet.set_metadata({"title": "MoodleMeld marking packet", "creator": "MoodleMeld"})
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:

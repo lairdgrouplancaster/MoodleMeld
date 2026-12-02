@@ -259,6 +259,7 @@ class ResultBox(ttk.Label):
                          width=1, takefocus=False)
         self.state(["disabled"])
         self.path = None
+        self.empty_text = empty_text
         self.hint = "" if drag_enabled else "Double-click to open"
         tip = "Double-click or press Enter to open."
         if drag_enabled:
@@ -275,6 +276,11 @@ class ResultBox(ttk.Label):
         self.state(["!disabled"])
         self.configure(takefocus=True, cursor="hand2")
         show_filename(self, self.path, self.hint)
+
+    def clear(self):
+        self.path = None
+        self.state(["disabled"])
+        self.configure(text=self.empty_text, takefocus=False, cursor="")
 
     def start_drag(self, event):
         if self.path is None or not self.path.exists():
@@ -409,6 +415,7 @@ class App:
         self.unmeld_options = return_options
         self.update_section_states()
         self.status = tk.StringVar()
+        self.status_box = None
         self.output_folder = None
         self.details = ()
         self.details_summary = ""
@@ -462,7 +469,9 @@ class App:
 
         for section in self.meld_sections:
             set_enabled(section, self.source is not None and not self.busy)
-        set_enabled(self.unmeld_options, self.pdf is not None and not self.busy)
+        unmeld_ready = self.pdf is not None and not self.busy
+        set_enabled(self.unmeld_options, unmeld_ready)
+        self.unmeld_button.state(["!disabled" if unmeld_ready else "disabled"])
         self.update_initials_state()
 
     def edit_pdf_warnings(self):
@@ -493,6 +502,8 @@ class App:
         return "copy" if self.select(Path(names[0]), is_source) else "refuse_drop"
 
     def select(self, path, is_source):
+        path = path.absolute()
+        previous = self.source if is_source else self.pdf
         if is_source and (path.is_dir() or (path.is_file() and path.suffix.lower() == ".zip")):
             self.source = path
             zone = self.source_zone
@@ -505,6 +516,11 @@ class App:
             kind = "a folder or ZIP" if is_source else "a marked PDF"
             messagebox.showerror("Unsupported item", f"Choose {kind}.", parent=self.root)
             return False
+        if previous != path:
+            box = self.meld_result if is_source else self.unmeld_result
+            box.clear()
+            if self.status_box is box:
+                self.clear_status()
         zone.configure(image=self.file_icons[kind], compound="left")
         show_filename(zone, path)
         self.update_section_states()
@@ -587,17 +603,23 @@ class App:
 
     def set_busy(self, busy):
         self.busy = busy
-        for control in (self.source_zone, self.pdf_zone, self.meld_button, self.unmeld_button):
+        for control in (self.source_zone, self.pdf_zone, self.meld_button):
             control.state(["disabled"] if busy else ["!disabled"])
         self.update_section_states()
 
-    def run(self, status, task, completed):
-        self.tooltips.hide()
-        self.set_busy(True)
+    def clear_status(self):
+        self.status_box = None
+        self.status.set("")
         self.output_folder = None
         self.folder_button.grid_remove()
         self.details_button.grid_remove()
         self.details = ()
+        self.details_summary = ""
+
+    def run(self, status, task, completed):
+        self.tooltips.hide()
+        self.set_busy(True)
+        self.clear_status()
         self.show_progress(status)
         # Only the main thread touches Tk. A long packet needs at most one
         # pending display update, even if the worker processes many pages.
@@ -674,6 +696,7 @@ class App:
                  lambda result: self.review_submissions(source, questions, options, *result))
 
     def review_submissions(self, source, questions, options, plan, pdf_warnings=()):
+        self.status_box = self.meld_result
         count = plan.included_count
         if not plan.total_count:
             self.status.set("No student folders found.")
@@ -709,18 +732,17 @@ class App:
                                             self.meld_result, path, details))
 
     def start_unmeld(self):
+        pdf = self.pdf
+        if pdf is None or self.busy:
+            return
         initials = self.marker_initials.get().strip() if self.show_marker_initials.get() else ""
         if self.show_marker_initials.get() and not initials:
             messagebox.showerror("Marker initials", "Enter your initials or untick “Add marker initials to marksheets”.", parent=self.root)
             self.initials_entry.focus_set()
             return
-        if self.pdf is None:
-            self.pick_pdf()
-        if self.pdf is not None:
-            pdf = self.pdf
-            zip_feedback = self.zip_feedback.get()
-            self.run("Checking the marked PDF…", lambda progress: inspect_packet(pdf, progress=progress),
-                     lambda packet: self.review(pdf, packet, initials, zip_feedback))
+        zip_feedback = self.zip_feedback.get()
+        self.run("Checking the marked PDF…", lambda progress: inspect_packet(pdf, progress=progress),
+                 lambda packet: self.review(pdf, packet, initials, zip_feedback))
 
     def review(self, pdf, packet, initials, zip_feedback):
         if not packet.questions:
@@ -751,6 +773,7 @@ class App:
 
     def finished(self, summary, box, destination, details):
         self.show_result(box, destination)
+        self.status_box = box
         self.status.set(summary)
         self.output_folder = destination.parent if box is self.meld_result else destination
         self.folder_button.grid()

@@ -18,7 +18,7 @@ Drop that copy on the right and click **Unmeld**. MoodleMeld reads the mode from
 
 ## Mark an assignment with scores
 
-Selecting a submissions folder or ZIP enables **Options** and **Questions** on the left. Selecting a marking PDF enables **Options** on the right.
+Selecting a submissions folder or ZIP enables **Options** and **Questions** on the left. Selecting a marking PDF enables the right-hand **Options** and **Unmeld** button. Choose your settings, then click **Unmeld**.
 
 1. **Get the submissions.** In Moodle, download all submissions with one folder per student. Keep the ZIP as downloaded, or use its extracted folder. To try MoodleMeld with the original examples, use the [sample ZIP](samples/Sample%20data.zip) or the [extracted submissions folder](samples/Sample%20data/).
 2. **Meld.** Drop the ZIP into the dashed field at the top left. You can also click the field to browse, or tab to it and press Enter. In the **Questions** box, set **Q1** to **10** and **Q2** to **5** for this example. You can rename questions or use **+** to add another. Under **Options**, leave **Show ID numbers on submissions** ticked to include the Moodle number on each marking sheet, or untick it to hide the number. Click **Meld**. MoodleMeld saves the PDF automatically. Double-click the result under the button to start marking, or drag it to copy it elsewhere.
@@ -45,7 +45,7 @@ MoodleMeld also flags submitted PDFs that may be slow to mark on an iPad. By def
 
 Review the student folder, filename and reason for each warning. Choose **Meld** to include the flagged PDFs, or **Cancel** to check the files first. While melding, the status line shows the file being processed and the current page during page-by-page work. If MoodleMeld cannot process a submitted PDF, the error identifies the folder and filename, plus the page when known.
 
-During feedback export, the progress bar tracks submissions or pages. The box under **Meld** stays grey until a marking PDF is available. The box under **Unmeld** does the same for the feedback folder. Drag a populated box to a folder in File Explorer or Finder to copy the result. Double-click the box to open the original. Each box keeps the most recent successful result from its side.
+During feedback export, the progress bar tracks submissions or pages. The box under **Meld** stays grey until a marking PDF is available. The box under **Unmeld** does the same for the feedback folder. Drag a populated box to a folder in File Explorer or Finder to copy the result. Double-click the box to open the original. Choosing a different input clears the result box on that side and any completion message for it. Previously saved files stay on disk.
 
 **Open output folder** takes you to the latest output location. **View details** reopens any warnings, including folders whose names could not be parsed for the student details. Those PDFs still return to their original folders.
 

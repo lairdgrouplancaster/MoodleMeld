@@ -54,7 +54,7 @@ def test_sections_follow_their_own_input_and_busy_state(app, tmp_path, monkeypat
                          ("Show names on submissions", "Show ID numbers on submissions", "Preferences…", "+")]
         meld_controls.extend(widget for row in app.questions for widget in row)
         assert all(widget.instate(["!disabled" if meld else "disabled"]) for widget in meld_controls)
-        for label in ("Add marker initials to marksheets", "Zip unmelded folder"):
+        for label in ("Unmeld", "Add marker initials to marksheets", "Zip unmelded folder"):
             assert control(app, label).instate(["!disabled" if unmeld else "disabled"])
         initials_enabled = unmeld and app.show_marker_initials.get()
         assert app.initials_entry.instate(["!disabled" if initials_enabled else "disabled"])
@@ -68,6 +68,11 @@ def test_sections_follow_their_own_input_and_busy_state(app, tmp_path, monkeypat
     app.questions[0][2].invoke()
     assert app.get_questions() == [("Q1", 10), ("Q2", 5)]
     check(False, False)
+    picker = Mock()
+    monkeypatch.setattr(app, "pick_pdf", picker)
+    app.unmeld_button.invoke()
+    app.start_unmeld()
+    picker.assert_not_called()
     for is_source in (source_first, not source_first):
         assert app.select(tmp_path if is_source else pdf, is_source)
         if is_source:
@@ -342,6 +347,31 @@ def test_each_result_box_retains_and_opens_its_own_output(app, tmp_path, monkeyp
         assert "Drag" not in box.cget("text")  # TkDND unavailable in this fixture.
         box.open_result(None)
         opener.assert_called_with(path, app.root)
+
+
+def test_switching_assignments_clears_only_the_changed_panes_result(app, tmp_path):
+    first, second = tmp_path / "A", tmp_path / "B"
+    for folder in (first, second):
+        folder.mkdir()
+        (folder / "Marked.pdf").touch()
+    feedback = first / "Feedback"
+    feedback.mkdir()
+    app.select(first, True)
+    ui.App.finished(app, "Melded", app.meld_result, first / "Marked.pdf", ())
+    ui.App.finished(app, "Feedback saved", app.unmeld_result, feedback, ("Earlier warning",))
+
+    app.select(first / "Marked.pdf", False)
+    assert app.unmeld_result.path == feedback
+    app.select(second, True)
+    assert app.meld_result.path is None
+    assert app.unmeld_result.path == feedback and app.status.get() == "Feedback saved"
+    app.select(second / "Marked.pdf", False)
+    for box in (app.meld_result, app.unmeld_result):
+        assert box.path is None and box.instate(["disabled"])
+        assert box.start_drag(None) == "refuse_drop" and box.cget("text") == box.empty_text
+    assert app.status.get() == "" and app.output_folder is None
+    assert not app.folder_button.winfo_manager() and not app.details_button.winfo_manager()
+    assert feedback.is_dir() and (first / "Marked.pdf").is_file()
 
 
 def test_drag_offers_one_native_copy_even_with_spaces_and_braces(app, tmp_path):

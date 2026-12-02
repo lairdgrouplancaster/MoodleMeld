@@ -57,6 +57,7 @@ def test_meld_unmeld_and_reopen_without_a_destination_prompt(tmp_path, monkeypat
         assert (feedback / "Feedback.zip").is_file()
         app.start_meld()
         assert app.pdf != marking and marking.is_file()
+        assert app.unmeld_result.path is None and app.unmeld_button.instate(["!disabled"])
         latest_pdf = app.pdf
         app.start_unmeld()
         assert app.unmeld_result.path != feedback and (feedback / "Feedback.zip").is_file()

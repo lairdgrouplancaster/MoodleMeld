@@ -2,6 +2,7 @@
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ from .preferences import edit_thresholds, load_thresholds
 from .results import results_root, save_result
 from .submissions import inspect_submission_pdfs
 from .tooltips import Tooltips
-from .warning_dialog import WarningDialog
+from .warning_dialog import OriginalPDFDialog, WarningDialog
 from .workflow import export_packet, identity_warnings, inspect_packet, meld, scan_submissions
 
 try:
@@ -308,6 +309,7 @@ class App:
         self.drops_enabled = drops_enabled
         self.source = None
         self.pdf = None
+        self.preselected_digest = None
         self.tooltips = Tooltips(root)
         self.file_icons = file_type_icons(root)
         self.show_student_names = tk.BooleanVar(root, False)
@@ -537,6 +539,7 @@ class App:
             kind = "folder" if path.is_dir() else "zip"
         elif not is_source and path.is_file() and path.suffix.lower() == ".pdf":
             self.pdf = path
+            self.preselected_digest = None
             zone = self.pdf_zone
             kind = "pdf"
         else:
@@ -751,12 +754,18 @@ class App:
         name = result_name(source.name if source.is_dir() else source.stem, " marking.pdf")
 
         def build(progress):
-            return save_result(self.marking_dir, name, lambda path: meld(
+            path = save_result(self.marking_dir, name, lambda path: meld(
                 source, questions, path, plan=plan, progress=progress, **options))
+            with path.open("rb") as generated:
+                return path, hashlib.file_digest(generated, "sha256").digest()
 
-        self.run("Creating marking PDF…", build,
-                 lambda path: self.finished(f"Marking PDF saved for {counted(count, 'submission')}.",
-                                            self.meld_result, path, details))
+        def completed(result):
+            path, digest = result
+            self.finished(f"Marking PDF saved for {counted(count, 'submission')}.",
+                          self.meld_result, path, details)
+            self.preselected_digest = digest
+
+        self.run("Creating marking PDF…", build, completed)
 
     def start_unmeld(self):
         pdf = self.pdf
@@ -771,7 +780,16 @@ class App:
         self.run("Checking the marked PDF…", lambda progress: inspect_packet(pdf, progress=progress),
                  lambda packet: self.review(pdf, packet, initials, zip_feedback))
 
+    def confirm_original_pdf(self):
+        return OriginalPDFDialog(self.root, title="Use the original marking PDF?").result or "cancel"
+
     def review(self, pdf, packet, initials, zip_feedback):
+        if self.preselected_digest is not None and self.preselected_digest == packet.digest:
+            choice = self.confirm_original_pdf()
+            if choice == "choose":
+                self.pick_pdf()
+            if choice != "continue":
+                return
         if not packet.questions:
             scores = {}
         elif any(any(s.issues) or None in s.scores for s in packet.students):

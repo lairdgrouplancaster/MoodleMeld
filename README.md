@@ -29,6 +29,8 @@ Open the first student's returned PDF. Its final marking sheet shows **7/10**, *
 
 ## Return the feedback
 
+MoodleMeld preselects the PDF it just created. If you mark that file and save it in place, click **Unmeld** as usual. If the preselected PDF is still identical to the original, MoodleMeld asks which copy to use. Click **Choose marked PDF…** to select the copy you saved on your iPad or elsewhere, then click **Unmeld** again. Choose **Use this file anyway** if you intend to return the original.
+
 Replies to PDF comments stay attached to their original comments on the returned submissions and marking sheets, including replies added by a second marker.
 
 | Output | What to do with it |

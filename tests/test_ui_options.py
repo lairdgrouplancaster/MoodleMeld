@@ -21,6 +21,9 @@ def app(monkeypatch, tmp_path):
     def save(directory, name, write):
         path = directory / name
         write(path)
+        if path.suffix == ".pdf":
+            directory.mkdir(parents=True, exist_ok=True)
+            path.touch()
         return path
     monkeypatch.setattr(ui, "save_result", save)
     for dialog in ("asksaveasfilename", "askdirectory"):

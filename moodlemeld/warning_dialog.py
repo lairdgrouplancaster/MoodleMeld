@@ -1,9 +1,43 @@
-"""Scrollable submission warnings, with an optional action to continue melding."""
+"""Desktop prompts for reviewing submissions and choosing a marked PDF."""
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import simpledialog, ttk
 
 from .tooltips import Tooltips
+
+
+class OriginalPDFDialog(simpledialog.Dialog):
+    def body(self, frame):
+        self.tooltips = Tooltips(self)
+        ttk.Label(frame, text="This PDF is unchanged since MoodleMeld created it. "
+                  "If you marked a separate copy, choose that PDF to return your feedback.",
+                  wraplength=390, justify="left").pack(padx=8, pady=(8, 2))
+
+    def buttonbox(self):
+        actions = ttk.Frame(self, padding=(12, 8))
+        actions.pack(anchor="e")
+        for label, choice, tip in (
+            ("Choose marked PDF…", "choose", "Select the copy you saved in your PDF editor."),
+            ("Use this file anyway", "continue", "Continue unmelding the original PDF."),
+            ("Cancel", "cancel", "Return to the main window."),
+        ):
+            button = ttk.Button(actions, text=label, command=lambda value=choice: self.finish(value))
+            button.pack(side="left", padx=3)
+            self.tooltips.attach(button, tip)
+            if choice == "choose":
+                self.initial_focus = button
+                button.configure(default="active")
+        self.bind("<Escape>", self.cancel)
+        self.bind("<Return>", lambda event: event.widget.invoke() if isinstance(event.widget, ttk.Button)
+                  else self.initial_focus.invoke())
+
+    def finish(self, choice):
+        self.result = choice
+        self.cancel()
+
+    def destroy(self):
+        self.tooltips.hide()
+        super().destroy()
 
 
 class WarningDialog(tk.Toplevel):

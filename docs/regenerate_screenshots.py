@@ -22,7 +22,7 @@ QUESTIONS = [
     ("Q2. Experimental method", 4, 3),
     ("Q3. Observations", 2, 2),
 ]
-SAMPLE = ROOT / "samples/Sample data.zip"
+SAMPLE = ROOT / "docs/samples/Sample data.zip"
 BELL_PDF = "Telephone experiment.pdf"
 FEEDBACK = ("Clear diagram and a careful record of what Watson heard. "
             "Explain how the liquid transmitter changes the current.")

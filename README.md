@@ -40,9 +40,9 @@ More information: [How to verify a download or build from source](docs/verify-an
 
 ## Try the sample assignment
 
-You can test MoodlMeld using a set of sample files as follows. You don’t need a Moodle account.
+You can try MoodleMeld with three sample submissions without a Moodle account.
 
-1. **Load the samples.** Download [Sample data.zip](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/samples/Sample%20data.zip) and drop the ZIP directly into **Meld submitted work**.
+1. **Load the samples.** Download [Sample data.zip](docs/samples/Sample%20data.zip?raw=1) and drop the ZIP directly into **Meld submitted work**.
 2. **Set up the example.** Tick **Show names on submissions** and **Show ID numbers on submissions**. Rename the questions, for example **Q1. Apparatus diagram** and **Q2. Experimental method**, worth **4** marks each and **Q3. Observations**, worth **2** marks. (Use the `+` button to add questions.) Click **Meld**.
-3. **Mark the work.** Open the resulting PDF. Pick a student, mark up their submission, and enter scores in the corresponding marking sheet. Save teh marked work as `Sample data marked.pdf`.
-4. **Check the result.** Drop the saved copy into **Unmeld marked work** and click **Unmeld**. Click **Open output folder** and check that the scores in `Marks.xlsx` match your entries. In the `Feedback` folder, open indivdual returned PDFs to see your annotations and completed marking sheet.
+3. **Mark the work.** Open the resulting PDF. Pick a student, mark up their submission, and enter scores in the corresponding marking sheet. Save the marked work as `Sample data marked.pdf`.
+4. **Check the result.** Drop the saved copy into **Unmeld marked work** and click **Unmeld**. Click **Open output folder** and check that the scores in `Marks.xlsx` match your entries. In the `Feedback` folder, open that student’s PDF to see your annotations and completed marking sheet.

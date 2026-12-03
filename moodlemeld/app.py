@@ -226,15 +226,23 @@ def open_saved_path(path, parent):
 
 
 def show_filename(widget, path, hint=""):
-    """Fit a filename on one line, keeping both ends visible as the pane resizes."""
+    """Fit the filename below its icon, preserving both ends when abbreviating."""
+    width = widget.winfo_width()
+    available = max(1, width - widget.winfo_pixels("18p"))  # Padding and border.
     if path is None:
+        if width > 1:
+            widget.configure(wraplength=available)
         return
     name = " ".join((path.name or str(path)).splitlines())
-    width = widget.winfo_width()
     if width > 1:  # Tk reports one pixel until the window has been laid out.
-        available = width - widget.winfo_pixels("36p")  # File icon, padding and border.
         measure = font.nametofont("TkDefaultFont", root=widget).measure
         if measure(name) > available:
+            # A second line can show the full name unless the open hint uses it.
+            if not hint:
+                for index in range(len(name) - 1, 0, -1):
+                    if name[index] == " " and max(measure(name[:index]), measure(name[index + 1:])) <= available:
+                        widget.configure(text=name[:index] + "\n" + name[index + 1:])
+                        return
             best = "…"
             low, high = 1, len(name) - 1
             while low <= high:
@@ -256,7 +264,7 @@ class ResultBox(ttk.Label):
 
     def __init__(self, parent, icon, disabled_icon, tooltips, drag_enabled, empty_text):
         super().__init__(parent, text=empty_text, image=(icon, "disabled", disabled_icon),
-                         style="Result.TLabel", compound="left", anchor="center",
+                         style="Result.TLabel", compound="top", anchor="center",
                          justify="center", padding=(8, 5), relief="solid", borderwidth=1,
                          width=1, takefocus=False)
         self.state(["disabled"])
@@ -274,10 +282,7 @@ class ResultBox(ttk.Label):
         self.bind("<Configure>", lambda event: self.fit_label())
 
     def fit_label(self):
-        if self.path is None:
-            self.configure(wraplength=max(1, self.winfo_width() - self.winfo_pixels("36p")))
-        else:
-            show_filename(self, self.path, self.hint)
+        show_filename(self, self.path, self.hint)
 
     def show(self, path):
         self.path = path.absolute()
@@ -327,9 +332,9 @@ class App:
         add_help_menu(root)
         display_scale = max(1.0, root.winfo_fpixels("1i") / 96)
         root.minsize(round(664 * display_scale), round(406 * display_scale))
-        self.wide_threshold = round(1000 * display_scale)
-        width = min(round(1140 * display_scale), root.winfo_screenwidth() - round(40 * display_scale))
-        height = 422 if width >= self.wide_threshold else 495
+        self.wide_threshold = round(840 * display_scale)
+        width = min(round(920 * display_scale), root.winfo_screenwidth() - round(40 * display_scale))
+        height = 436 if width >= self.wide_threshold else 525
         root.geometry(f"{width}x{round(height * display_scale)}")
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.columnconfigure((0, 1), weight=1, uniform="panes")
@@ -372,7 +377,9 @@ class App:
                                      self.tooltips, drops_enabled, "Melded PDF will appear here")
         self.unmeld_result = ResultBox(right, self.file_icons["folder"], self.file_icons["folder_disabled"],
                                        self.tooltips, drops_enabled, "Feedback folder will appear here")
-        self.zone_height = max(root.winfo_pixels("35p"), self.source_zone.winfo_reqheight(), self.pdf_zone.winfo_reqheight())
+        # Reserve two text lines beneath the icon so all four fields stay aligned.
+        line_height = font.nametofont("TkDefaultFont", root=root).metrics("linespace")
+        self.zone_height = self.source_zone.winfo_reqheight() + self.file_icons["pdf"].height() + line_height
         for pane in (left, right):
             pane.rowconfigure(0, minsize=self.zone_height)
             pane.rowconfigure(4, weight=1)
@@ -465,7 +472,7 @@ class App:
             pane.rowconfigure(2, minsize=0 if wide else self.zone_height)
             zone.grid(row=0, column=0, sticky="nsew")
             if wide:
-                action.configure(image=self.right_arrow, compound="bottom", width=8)
+                action.configure(image=self.right_arrow, compound="bottom", width=6)
                 action.grid(row=0, column=1, padx=6, pady=0)
                 result.grid(row=0, column=2, sticky="nsew")
             else:
@@ -553,7 +560,7 @@ class App:
             box.clear()
             if self.status_box is box:
                 self.clear_status()
-        zone.configure(image=self.file_icons[kind], compound="left")
+        zone.configure(image=self.file_icons[kind], wraplength=0)
         show_filename(zone, path)
         self.update_section_states()
         return True

@@ -234,7 +234,9 @@ def test_selected_input_icons_follow_the_file_type(app, tmp_path):
         zone = app.source_zone if source else app.pdf_zone
         assert zone.cget("text") == path.name
         assert app.root.tk.splitlist(zone.cget("image")) == (str(app.file_icons[kind]),)
-        assert str(zone.cget("compound")) == "left"
+        assert str(zone.cget("compound")) == "top"
+    for box in (app.meld_result, app.unmeld_result):
+        assert str(box.cget("compound")) == "top"
 
 
 def test_long_names_fit_the_boxes_without_changing_the_selected_path(app, tmp_path, monkeypatch):
@@ -249,6 +251,20 @@ def test_long_names_fit_the_boxes_without_changing_the_selected_path(app, tmp_pa
         assert "…" in line and line.startswith("Week") and line.endswith("marked.pdf")
         assert ui.font.nametofont("TkDefaultFont", root=widget).measure(line) < 220
     assert app.pdf == app.meld_result.path == pdf
+
+
+def test_filename_wraps_below_icon_and_unwraps_on_resize(app, tmp_path, monkeypatch):
+    pdf = tmp_path / "Assignment 1 marked.pdf"
+    pdf.touch()
+    measure = ui.font.nametofont("TkDefaultFont", root=app.root).measure
+    zone = app.pdf_zone
+    padding = zone.winfo_pixels("18p")
+    monkeypatch.setattr(zone, "winfo_width", lambda: padding + measure("Assignment 1"))
+    app.select(pdf, False)
+    assert zone.cget("text") == "Assignment 1\nmarked.pdf"
+    monkeypatch.setattr(zone, "winfo_width", lambda: padding + measure(pdf.name))
+    ui.show_filename(zone, pdf)
+    assert zone.cget("text") == pdf.name
 
 
 @pytest.mark.parametrize("accept", [False, True])

@@ -46,8 +46,7 @@ def file_type_icons(root: tk.Tk) -> dict[str, ImageTk.PhotoImage]:
     size = round(root.winfo_fpixels("15p"))
     icons = {}
     for kind in ("folder", "zip", "pdf"):
-        # The transparent space at the right separates the icon from the filename.
-        image = Image.new("RGBA", (112, 96))
+        image = Image.new("RGBA", (96, 96))
         pen = ImageDraw.Draw(image)
         if kind == "folder":
             pen.polygon([(5, 18), (37, 18), (47, 28), (85, 28), (85, 74), (5, 74)], fill="#9b691c")
@@ -69,7 +68,7 @@ def file_type_icons(root: tk.Tk) -> dict[str, ImageTk.PhotoImage]:
                     y = 9 + 7 * i
                     pen.rectangle((x, y, x + 7, y + 6), fill=edge)
                 pen.rounded_rectangle((31, 58, 49, 76), radius=4, outline=edge, width=5)
-        scaled = image.resize((round(size * 112 / 96), size), Image.Resampling.LANCZOS)
+        scaled = image.resize((size, size), Image.Resampling.LANCZOS)
         icons[kind] = ImageTk.PhotoImage(scaled, master=root)
         if kind in ("pdf", "folder"):
             muted = scaled.convert("LA").convert("RGBA")

@@ -16,7 +16,6 @@ from PIL import Image, ImageTk
 
 from .drop_field import DropField, configure_drop_fields
 from .icons import action_arrows, file_type_icons, set_window_icon, set_windows_app_id
-from .licence_dialog import add_help_menu
 from .preferences import edit_thresholds, load_thresholds
 from .results import results_root, save_result
 from .submissions import inspect_submission_pdfs
@@ -329,7 +328,6 @@ class App:
         self.questions = []
         self.buttons = []
         root.title("MoodleMeld")
-        add_help_menu(root)
         display_scale = max(1.0, root.winfo_fpixels("1i") / 96)
         root.minsize(round(664 * display_scale), round(406 * display_scale))
         self.wide_threshold = round(840 * display_scale)
@@ -395,10 +393,6 @@ class App:
         self.checkbutton(meld_options, "Show ID numbers on submissions", self.show_student_numbers,
                          "Print the Moodle participant number from each submission folder.").grid(
             row=1, column=0, sticky="w")
-        preferences_button = self.button(
-            meld_options, "Preferences…", self.edit_preferences,
-            "Set the maximum PDFs per student folder and the thresholds for PDF warnings.")
-        preferences_button.grid(row=2, column=0, sticky="w", pady=(3, 0))
 
         return_options = ttk.LabelFrame(right, text="Options", style="Section.TLabelframe", padding=(8, 4))
         self.checkbutton(return_options, "Add marker initials to marksheets", self.show_marker_initials,
@@ -413,7 +407,6 @@ class App:
         for options in (meld_options, return_options):
             options.rowconfigure(0, minsize=self.initials_entry.winfo_reqheight())
             options.grid(row=3, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
-        return_options.rowconfigure(2, minsize=preferences_button.winfo_reqheight() + 3)
 
         questions = ttk.LabelFrame(left, text="Mark scheme", style="Section.TLabelframe", padding=(8, 4))
         questions.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(6, 0))
@@ -428,7 +421,6 @@ class App:
         self.add_question("Q2", "5")
         self.meld_sections = (meld_options, questions)
         self.unmeld_options = return_options
-        self.update_section_states()
         self.status = tk.StringVar()
         self.status_box = None
         self.output_folder = None
@@ -436,20 +428,25 @@ class App:
         self.details_summary = ""
         footer = ttk.Frame(root)
         footer.grid(row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 6))
-        footer.columnconfigure(0, weight=1)
+        footer.columnconfigure(1, weight=1)
+        self.preferences_button = self.button(
+            footer, "Preferences…", self.edit_preferences,
+            "Set submission limits and PDF warnings, or view licences and source.")
+        self.preferences_button.grid(row=1, column=0, sticky="w", padx=(0, 8))
+        self.update_section_states()
         status_label = ttk.Label(footer, textvariable=self.status, anchor="w", wraplength=330)
-        status_label.grid(row=0, column=0, sticky="ew")
+        status_label.grid(row=1, column=1, sticky="ew")
         status_label.bind("<Configure>", lambda event: status_label.configure(wraplength=max(1, event.width)))
         self.details_button = ttk.Button(footer, text="View details", command=self.show_details)
         self.tooltips.attach(self.details_button, "Show the submission warnings for this operation.")
-        self.details_button.grid(row=0, column=1, padx=4)
+        self.details_button.grid(row=1, column=2, padx=4)
         self.details_button.grid_remove()
         self.folder_button = ttk.Button(footer, text="Open output folder", command=self.open_output_folder)
         self.tooltips.attach(self.folder_button, "Open the folder containing the saved output.")
-        self.folder_button.grid(row=0, column=2)
+        self.folder_button.grid(row=1, column=3)
         self.folder_button.grid_remove()
         self.progress_bar = ttk.Progressbar(footer)
-        self.progress_bar.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+        self.progress_bar.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 4))
         self.progress_bar.grid_remove()
         self.indeterminate = False
         if self.drops_enabled:
@@ -506,6 +503,7 @@ class App:
         meld_ready = self.source is not None and not self.busy
         for section in self.meld_sections:
             set_enabled(section, meld_ready)
+        self.preferences_button.state(["disabled" if self.busy else "!disabled"])
         self.meld_button.state(["!disabled" if meld_ready else "disabled"])
         unmeld_ready = self.pdf is not None and not self.busy
         set_enabled(self.unmeld_options, unmeld_ready)

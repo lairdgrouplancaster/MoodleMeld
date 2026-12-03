@@ -7,7 +7,7 @@ Windows may show “Unknown publisher” because the executable is unsigned. The
 1. Open the release you downloaded. Under **Assets**, find the SHA-256 checksum beside the exact filename. The two Mac ZIPs have different checksums. [MoodleMeld releases](https://github.com/lairdgrouplancaster/MoodleMeld/releases)
 2. Calculate the checksum of your download.
 
-   - On **Windows**, open PowerShell in the folder containing `MoodleMeld.exe` and run `(Get-FileHash -Algorithm SHA256 -LiteralPath .\MoodleMeld.exe).Hash`.
+   - On **Windows**, open PowerShell in the folder containing the downloaded ZIP and run `(Get-FileHash -Algorithm SHA256 -LiteralPath .\MoodleMeld-Windows.zip).Hash`.
    - On a **Mac**, open Terminal, type `shasum -a 256` followed by a space, drag the downloaded ZIP into the window and press Return.
 
 3. Compare all 64 characters with the value after `sha256:` on GitHub. Uppercase and lowercase letters are equivalent. If they differ, download the file again from that release and recheck it before opening it.
@@ -31,7 +31,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m PyInstaller --noconfirm packaging/windows.spec
 ```
 
-Open `dist\MoodleMeld.exe` to use your build. To run the Python source directly, use `.\.venv\Scripts\python.exe -m moodlemeld` after the install step.
+Open `dist\MoodleMeld\MoodleMeld.exe` to use your build. The same build also creates `dist\MoodleMeld-Windows.zip` for distribution. To run the Python source directly, use `.\.venv\Scripts\python.exe -m moodlemeld` after the install step.
 
 ### Mac
 
@@ -50,10 +50,10 @@ On Linux with Python 3.11 and Tk, use the same environment setup and install com
 
 ## Package a release
 
-For a Windows release, create the matching source ZIP in the same environment immediately after building the executable.
+For a Windows release, create the matching source ZIP in the same environment immediately after building the app. Keep the collected `dist\MoodleMeld` folder in place for verification.
 
 ```powershell
-.\.venv\Scripts\python.exe packaging/release_source.py --binary dist/MoodleMeld.exe --output dist/MoodleMeld-source-Windows.zip
+.\.venv\Scripts\python.exe packaging/release_source.py --binary dist/MoodleMeld-Windows.zip --output dist/MoodleMeld-source-Windows.zip
 ```
 
 For a Mac release, run the **Build Mac apps** workflow at the release tag. It builds and tests each Mac app and creates the matching source ZIP. Attach each desktop download and its source ZIP to the same GitHub release. [Mac build workflow](../.github/workflows/macos-build.yml)

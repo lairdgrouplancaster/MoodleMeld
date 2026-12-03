@@ -65,6 +65,7 @@ def save_thresholds(thresholds: WarningThresholds) -> None:
 def edit_thresholds(parent, current: WarningThresholds) -> WarningThresholds | None:
     # The engine can read settings on systems without a Tk installation.
     from tkinter import messagebox, simpledialog, ttk
+    from .licence_dialog import show_licence
     from .tooltips import Tooltips
 
     class SubmissionPreferences(simpledialog.Dialog):
@@ -89,6 +90,9 @@ def edit_thresholds(parent, current: WarningThresholds) -> WarningThresholds | N
             self.annotations.grid(row=4, column=1, sticky="e", padx=8, pady=3)
             self.annotations.insert(0, str(current.first_page_annotations))
             self.tips.attach(self.annotations, "Set to zero to warn about any annotation on the first page.")
+            licence = ttk.Button(frame, text="Licences…", command=lambda: show_licence(self))
+            licence.grid(row=5, column=0, columnspan=2, sticky="w", padx=8, pady=(12, 0))
+            self.tips.attach(licence, "Read licence notices or find the source code for this version.")
             return self.max_pdfs
 
         def buttonbox(self):
@@ -100,7 +104,7 @@ def edit_thresholds(parent, current: WarningThresholds) -> WarningThresholds | N
             cancel = ttk.Button(actions, text="Cancel", command=self.cancel)
             cancel.pack(side="right", padx=(0, 6))
             self.tips.attach(cancel, "Close without saving changes.")
-            self.bind("<Return>", self.ok)
+            self.bind("<Return>", lambda event: self.ok() if not isinstance(event.widget, ttk.Button) else None)
             self.bind("<Escape>", self.cancel)
 
         def validate(self):

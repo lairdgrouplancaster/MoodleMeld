@@ -56,7 +56,8 @@ def control(app, caption):
 def test_sections_follow_their_own_input_and_busy_state(app, tmp_path, monkeypatch, source_first):
     def check(meld, unmeld):
         meld_controls = [control(app, label) for label in
-                         ("Meld", "Show names on submissions", "Show ID numbers on submissions", "Preferences…", "+")]
+                         ("Meld", "Show names on submissions", "Show ID numbers on submissions", "+")]
+        assert control(app, "Preferences…").instate(["disabled" if app.busy else "!disabled"])
         meld_controls.extend(widget for row in app.questions for widget in row)
         assert all(widget.instate(["!disabled" if meld else "disabled"]) for widget in meld_controls)
         for label in ("Unmeld", "Add marker initials to marksheets", "Zip unmelded folder"):
@@ -116,8 +117,9 @@ def test_input_action_result_and_settings_follow_the_same_order_in_both_panes(ap
     meld_options = control(app, "Show names on submissions").master
     assert control(app, "Show ID numbers on submissions").master is meld_options
     preferences = control(app, "Preferences…")
-    assert preferences.master is meld_options
-    assert int(preferences.grid_info()["row"]) == meld_options.grid_size()[1] - 1
+    assert preferences.master is app.folder_button.master
+    assert int(preferences.grid_info()["column"]) == 0
+    assert int(preferences.grid_info()["row"]) == preferences.master.grid_size()[1] - 1
     return_options = control(app, "Add marker initials to marksheets").master
     assert control(app, "Zip unmelded folder").master is return_options
     assert app.initials_entry.master is return_options

@@ -4,6 +4,6 @@ Copyright © MoodleMeld contributors. You may use, study, modify and redistribut
 
 On the release page for your version, expand **Assets** for the source code. When a platform-specific `MoodleMeld-source-…zip` archive is available, it also includes the sources for the bundled components. [GitHub releases](https://github.com/lairdgrouplancaster/MoodleMeld/releases)
 
-In the desktop app, **Help → Licence and source…** opens the licence offline. **Help → Third-party notices…** lists the copyright and licence terms for bundled components, including PyMuPDF and MuPDF.
+Open **Preferences… → Licences…** to read the MoodleMeld licence offline. The packaged app also has a **Third-party notices** tab for bundled components, including PyMuPDF and MuPDF. Choose **Source for this version** to open the matching GitHub release.
 
-The sample publications retain their original copyrights. Students and markers keep their existing rights in submissions and feedback.
+The sample PDFs reproduce public-domain notebook pages by Alexander Graham Bell, Marie Curie and Charles Darwin. Each PDF credits the scan and links to its source and rights record. Students and markers keep their existing rights in submissions and feedback.

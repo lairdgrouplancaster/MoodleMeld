@@ -172,6 +172,7 @@ def project_inputs():
     explicit = (
         "LICENSE", "README.md", "requirements.txt", ".github/workflows/macos-build.yml",
         "docs/verify-and-build.md", "docs/licence.md", "docs/images/moodlemeld-windows.png",
+        "docs/images/marking-example.jpg",
         "assets/Icons.ai", "assets/MoodleMeld.ico", "assets/MoodleMeld.icns",
         "moodlemeld/licence_dialog.py", "packaging/release_source.py", "packaging/licence_notices.py",
         "packaging/python_source_deps.py", "packaging/wheel_sources.py", "packaging/release-requirements.txt",
@@ -197,6 +198,20 @@ def verify_frozen_code(executable, build):
             raise ValueError(f"{source.relative_to(ROOT)} changed since this binary was built.")
 
 
+def verify_windows_download(zipped, build):
+    folder = ROOT / "dist/MoodleMeld"
+    files = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
+    members = [entry for entry in zipped.infolist() if not entry.is_dir()]
+    if (len(members) != len(files) or {entry.filename for entry in members} != files.keys()
+            or "MoodleMeld.exe" not in files):
+        raise ValueError("The Windows ZIP must contain exactly the files from dist/MoodleMeld.")
+    for entry in members:
+        with zipped.open(entry) as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != sha256(files[entry.filename]):
+                raise ValueError(f"{entry.filename} differs from the local Windows build.")
+    verify_frozen_code(files["MoodleMeld.exe"], build)
+
+
 def archive_source(binary, destination):
     from python_source_deps import python_native_sources
     from wheel_sources import native_wheel_sources
@@ -205,14 +220,15 @@ def archive_source(binary, destination):
         raise ValueError("Run the source packager on the Windows or macOS machine used to build the app.")
     target = "windows" if sys.platform == "win32" else "macos"
     build = ROOT / "build" / target
-    if sys.platform == "darwin":
-        with tempfile.TemporaryDirectory() as temporary, zipfile.ZipFile(binary) as zipped:
-            executable = Path(temporary) / "MoodleMeld"
-            with zipped.open("MoodleMeld.app/Contents/MacOS/MoodleMeld") as app, executable.open("wb") as out:
-                shutil.copyfileobj(app, out)
-            verify_frozen_code(executable, build)
-    else:
-        verify_frozen_code(binary, build)
+    with zipfile.ZipFile(binary) as zipped:
+        if sys.platform == "win32":
+            verify_windows_download(zipped, build)
+        else:
+            with tempfile.TemporaryDirectory() as temporary:
+                executable = Path(temporary) / "MoodleMeld"
+                with zipped.open("MoodleMeld.app/Contents/MacOS/MoodleMeld") as app, executable.open("wb") as out:
+                    shutil.copyfileobj(app, out)
+                verify_frozen_code(executable, build)
     versions = build_distributions(build / "Analysis-00.toc")
     python_version = platform.python_version()
     python_name = f"Python-{python_version}.tar.xz"
@@ -277,7 +293,7 @@ def archive_source(binary, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-mupdf", action="store_true", help="cache native source before building")
-    parser.add_argument("--binary", type=Path, help="finished Windows EXE or macOS app ZIP")
+    parser.add_argument("--binary", type=Path, help="finished Windows or macOS app ZIP")
     parser.add_argument("--output", type=Path, help="source ZIP to create for this download")
     args = parser.parse_args()
     if args.prepare_mupdf and not args.binary and not args.output:

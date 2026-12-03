@@ -170,7 +170,7 @@ def project_inputs():
     else:
         paths = {p for pattern in identifiers for p in ROOT.glob(pattern)}
     explicit = (
-        "LICENSE", "README.md", "requirements.txt", ".github/workflows/macos-build.yml",
+        "LICENSE", "README.md", "packaging/requirements.txt", ".github/workflows/macos-build.yml",
         "docs/verify-and-build.md", "docs/licence.md", "docs/images/moodlemeld-windows.png",
         "docs/images/marking-example.jpg", "docs/regenerate_screenshots.py", "samples/Sample data.zip",
         "moodlemeld/assets/Icons.ai", "moodlemeld/assets/MoodleMeld.ico", "moodlemeld/assets/MoodleMeld.icns",

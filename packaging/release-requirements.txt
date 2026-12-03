@@ -1,4 +1,4 @@
--r ../requirements.txt
+-r requirements.txt
 
 # These wheels are matched to native sources in the downloadable source archive.
 PyMuPDF==1.26.7

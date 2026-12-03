@@ -22,7 +22,7 @@ For this version, use 64-bit Python 3.11 with Tk. For the Mac release build, use
 
 ### Windows
 
-Open PowerShell in the project folder containing `requirements.txt` and run these commands.
+Open PowerShell in the project folder containing `README.md` and run these commands.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -35,7 +35,7 @@ Open `dist\MoodleMeld\MoodleMeld.exe` to use your build. The same build also cre
 
 ### Mac
 
-Open Terminal in the project folder containing `requirements.txt` and run these commands.
+Open Terminal in the project folder containing `README.md` and run these commands.
 
 ```sh
 python3.11 -m venv .venv

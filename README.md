@@ -1,29 +1,32 @@
 # MoodleMeld
 
-MoodleMeld combines the PDFs submitted to a Moodle assignment into one file for marking. When you finish, it returns each student’s annotated work with their marking sheet and collects the scores in a spreadsheet. You can also give feedback without scores. The app processes the files on your computer.
+Fed up of tracking dozens of PDFs? MoodleMeld lets you mark a whole Moodle assignment in one PDF, then return each student’s annotated work.
+- Mark all submissions as a single PDF.
+- Enter scores and feedback as you go.
+- Finish with a spreadsheet of scores and a ZIP folder ready for upload.
+- Open-source code; no processing in the cloud.
 
 ## Installation
 
-This guide covers MoodleMeld 1.5. The desktop app includes Python. Find your version on the releases page and expand **Assets**. [Download MoodleMeld](https://github.com/lairdgrouplancaster/MoodleMeld/releases)
+Open the [latest MoodleMeld release](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest) and expand **Assets** to see the downloads.
 
-- **Windows (64-bit)** — Download `MoodleMeld.exe` and double-click it to open the app.
-- **Mac** — Choose the ZIP for your chip (**Apple menu → About This Mac**). Download **Apple Silicon** for an M-series chip or **Intel** for an Intel processor. Unzip it, drag **MoodleMeld** into Applications and open it.
+- **Windows (64-bit)** — Download `MoodleMeld.exe` and double-click it to start MoodleMeld.
+- **Mac** — Open **Apple menu → About This Mac** to check your chip model. Download `MoodleMeld-macOS-Apple-Silicon.zip` for an Apple M-series chip or `MoodleMeld-macOS-Intel.zip` for an Intel processor. Unzip it, drag **MoodleMeld** into **Applications**, then open it.
 
-[Verify a download or build MoodleMeld from source](docs/verify-and-build.md) · [Licence and third-party notices](docs/licence.md)
+More information: [How to verify a download or build from source](docs/verify-and-build.md) · [Licence and third-party notices](docs/licence.md)
 
-## Mark an assignment
+## Marking an assignment
 
-1. **Download the submissions.** In the Moodle assignment’s submissions list, tick **Download submissions in folders**, then choose **Download all submissions**. Keep the ZIP as it is.
-2. **Set up the questions.** Drop the ZIP into **Meld submitted work**. Under **Questions**, name each question and enter the marks available in the **Marks** column. Use **+** to add a row (up to 12 questions). To mark with annotations only, click **Remove** on every row.
-3. **Meld.** Click **Meld** and review any warnings about skipped files. When the combined PDF appears in the result box, double-click it to open it.
-4. **Mark and save.** Click a student’s entry on the cover to jump to their work. Annotate the pages in your PDF editor. If you set up questions, fill in the scores and any written feedback on the sheet after each student’s work. Save the editable PDF with its cover and page codes intact.
-5. **Unmeld.** Drop the saved, marked PDF into **Unmeld marked work** and click **Unmeld**. If MoodleMeld flags a score, check it against the displayed marking sheet and enter the correct value.
-6. **Check the results.** Double-click the feedback folder in the result box. Open a student’s PDF in `Feedback` to see what they will receive. For scored work, the last page shows their scores, total and written feedback. The spreadsheet `Marks.xlsx` gives you the whole class’s scores and totals.
-7. **Return the feedback.** In the same Moodle assignment, choose **Upload multiple feedback files in a zip** and upload `Feedback.zip`. Check the student and file matches in Moodle’s preview, then confirm. For scored work, record the grades in Moodle separately using `Marks.xlsx`. [Moodle’s assignment grading guide](https://docs.moodle.org/502/en/Using_Assignment)
+1. **Download the submissions.** In the Moodle assignment’s submissions list, tick **Download submissions in folders**, then choose **Download all submissions**. Drop the ZIP into **Meld submitted work**.
+2. **Set up the mark scheme.** In **Mark scheme**, enter each **Question name** and the **Marks** available for it.
+3. **Meld the submissions.** Click **Meld** to merge the submissions into a single PDF.
+4. **Mark the PDF.** Open the PDF in your favorite tablet or marking program. Enter scores on the last page of each submission. Optionally, you can annotate, comment, and fill in the feedback box. Drop the saved, marked, PDF into **Unmeld marked work**.
+5. **Unmeld.** Click **Unmeld** to separate the submissions back into their folder structure and collect the scores into a spreadsheet.
+6. **Return the feedback.** Once you are satisfied the marked submissions are properly organised, you can upload them to Moodle. In the same assignment, choose **Upload multiple feedback files in a zip** and upload `Feedback.zip`.
 
-![MoodleMeld with the submissions ZIP and combined marking PDF on the left, and the marked PDF and feedback folder on the right.](docs/images/moodlemeld-windows.png)
+![Screenshot of MoodleMeld.](docs/images/moodlemeld-windows.png)
 
-## Options
+### Options
 
 | Control | What it does |
 | --- | --- |
@@ -31,4 +34,4 @@ This guide covers MoodleMeld 1.5. The desktop app includes Python. Find your ver
 | **Show ID numbers on submissions** | Shows the Moodle participant number from each submission folder. On by default. |
 | **Add marker initials to marksheets** | Prints your initials beside the total on each returned sheet. For annotation-only marking, they appear on the first page of each returned PDF. |
 | **Zip unmelded folder** | Creates `Feedback.zip` for Moodle alongside the individual feedback files. On by default. |
-| **Preferences…** | Set **Maximum PDFs per student folder** (default 9) for future melds. You can also change when MoodleMeld warns that a PDF may be slow to mark (over 10 MiB per file or more than five annotations on its first page by default). |
+| **Preferences…** | Set the maximum number of PDFs accepted per student folder. Set warning thresholds for submitted file size and number of annotations, lest the output strain your iPad. |

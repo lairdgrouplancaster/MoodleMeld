@@ -122,7 +122,8 @@ def test_input_action_result_and_settings_follow_the_same_order_in_both_panes(ap
     assert control(app, "Zip unmelded folder").master is return_options
     assert app.initials_entry.master is return_options
     questions = app.question_canvas.master.master
-    assert isinstance(questions, ui.ttk.LabelFrame) and questions.cget("text") == "Questions"
+    assert isinstance(questions, ui.ttk.LabelFrame) and questions.cget("text") == "Mark scheme"
+    assert app.list_rows.grid_slaves(row=0, column=0)[0].cget("text") == "Question name"
     assert questions.master is meld_options.master
     assert int(questions.grid_info()["row"]) > int(meld_options.grid_info()["row"])
 

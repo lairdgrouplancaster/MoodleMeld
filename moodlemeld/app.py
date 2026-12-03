@@ -415,13 +415,13 @@ class App:
             options.grid(row=3, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
         return_options.rowconfigure(2, minsize=preferences_button.winfo_reqheight() + 3)
 
-        questions = ttk.LabelFrame(left, text="Questions", style="Section.TLabelframe", padding=(8, 4))
+        questions = ttk.LabelFrame(left, text="Mark scheme", style="Section.TLabelframe", padding=(8, 4))
         questions.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(6, 0))
         list_frame, self.list_rows, self.question_canvas = scrolling_rows(
             questions, 120, self.tooltips, "Scroll through the questions.")
         list_frame.pack(fill="both", expand=True)
         self.list_rows.columnconfigure(0, weight=1)
-        ttk.Label(self.list_rows, text="Name").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.list_rows, text="Question name").grid(row=0, column=0, sticky="w")
         ttk.Label(self.list_rows, text="Marks").grid(row=0, column=1, sticky="w", padx=4)
         self.add_button = self.button(self.list_rows, "+", self.add_question, "Add a question to the marking sheet.", width=2)
         self.add_question("Q1", "10")
@@ -472,11 +472,11 @@ class App:
             pane.rowconfigure(2, minsize=0 if wide else self.zone_height)
             zone.grid(row=0, column=0, sticky="nsew")
             if wide:
-                action.configure(image=self.right_arrow, compound="bottom", width=6)
+                action.configure(image=self.right_arrow, compound="bottom", width=-8)
                 action.grid(row=0, column=1, padx=6, pady=0)
                 result.grid(row=0, column=2, sticky="nsew")
             else:
-                action.configure(image=self.down_arrow, compound="right", width=9)
+                action.configure(image=self.down_arrow, compound="right", width=-9)
                 action.grid(row=1, column=0, padx=0, pady=5)
                 result.grid(row=2, column=0, sticky="nsew")
 

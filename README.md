@@ -1,10 +1,10 @@
 # MoodleMeld
 
 Fed up of tracking dozens of files? MoodleMeld lets you mark a whole Moodle assignment in one PDF, then return each student’s annotated work.
-- Mark all submissions as a single PDF.
-- Enter scores and feedback as you go.
-- Finish with a spreadsheet of scores and a ZIP folder ready for upload.
-- Open-source code; no processing in the cloud.
+- Work with a single combined PDF.
+- Enter scores and feedback as you mark.
+- Finish with a spreadsheet of scores and a ZIP folder of marked documents ready for upload.
+All code is open-source, and all processing is local.
 
 ![Example marking workflow: the cover lists three submissions. Bell’s telephone diagram has a red pen tick and a typed question about the liquid transmitter. His returned marksheet shows 9 out of 10 and written feedback.](docs/images/marking-example.jpg)
 
@@ -40,9 +40,9 @@ More information: [How to verify a download or build from source](docs/verify-an
 
 ## Try the sample assignment
 
-You can reproduce the screenshots using notebook pages from Alexander Graham Bell, Marie Curie and Charles Darwin. You don’t need a Moodle account.
+You can test MoodlMeld using a set of sample files as follows. You don’t need a Moodle account.
 
 1. **Load the samples.** Download [Sample data.zip](https://raw.githubusercontent.com/lairdgrouplancaster/MoodleMeld/main/samples/Sample%20data.zip) and drop the ZIP directly into **Meld submitted work**.
-2. **Set up the example.** Tick **Show names on submissions** and leave **Show ID numbers on submissions** ticked. Rename the two questions **Q1. Apparatus diagram** and **Q2. Experimental method**, with **4** marks each. Click **+** to add **Q3. Observations**, worth **2** marks. Click **Meld**.
-3. **Mark Bell’s work.** Double-click the resulting PDF and select Bell’s name on the cover. Add a red tick and a typed comment to his telephone diagram. After his two notebook pages, enter **4**, **3** and **2** on his marking sheet and write a sentence of feedback. Give Curie and Darwin practice scores too, then save a copy as `Sample data marked.pdf`.
-4. **Check the result.** Drop the saved copy into **Unmeld marked work** and click **Unmeld**. Click **Open output folder** and check that Bell’s total in `Marks.xlsx` is **9**. In the `Feedback` folder, open Bell’s returned PDF to see your annotations and his completed marking sheet showing **9/10** on the final page.
+2. **Set up the example.** Tick **Show names on submissions** and **Show ID numbers on submissions**. Rename the questions, for example **Q1. Apparatus diagram** and **Q2. Experimental method**, worth **4** marks each and **Q3. Observations**, worth **2** marks. (Use the `+` button to add questions.) Click **Meld**.
+3. **Mark the work.** Open the resulting PDF. Pick a student, mark up their submission, and enter scores in the corresponding marking sheet. Save teh marked work as `Sample data marked.pdf`.
+4. **Check the result.** Drop the saved copy into **Unmeld marked work** and click **Unmeld**. Click **Open output folder** and check that the scores in `Marks.xlsx` match your entries. In the `Feedback` folder, open indivdual returned PDFs to see your annotations and completed marking sheet.

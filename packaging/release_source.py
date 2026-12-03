@@ -172,7 +172,7 @@ def project_inputs():
     explicit = (
         "LICENSE", "README.md", "requirements.txt", ".github/workflows/macos-build.yml",
         "docs/verify-and-build.md", "docs/licence.md", "docs/images/moodlemeld-windows.png",
-        "docs/images/marking-example.jpg",
+        "docs/images/marking-example.jpg", "scripts/regenerate_screenshots.py", "samples/Sample data.zip",
         "assets/Icons.ai", "assets/MoodleMeld.ico", "assets/MoodleMeld.icns",
         "moodlemeld/licence_dialog.py", "packaging/release_source.py", "packaging/licence_notices.py",
         "packaging/python_source_deps.py", "packaging/wheel_sources.py", "packaging/release-requirements.txt",

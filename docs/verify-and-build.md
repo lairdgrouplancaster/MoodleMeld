@@ -48,6 +48,23 @@ Open `dist/MoodleMeld.app` to use your build. To run the Python source directly,
 
 On Linux with Python 3.11 and Tk, use the same environment setup and install commands, then start the app with `.venv/bin/python -m moodlemeld`.
 
+## Regenerate the README screenshots
+
+On a Windows desktop, open PowerShell in the project folder. For a fresh checkout, create the virtual environment and install the pinned dependencies first:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r packaging/release-requirements.txt
+```
+
+After changing the interface or marking sheets, run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/regenerate_screenshots.py
+```
+
+The script marks Bell’s work from the sample ZIP, exports his feedback and briefly opens MoodleMeld to capture the matching Windows dialog. Review `docs/images/marking-example.jpg` and `docs/images/moodlemeld-windows.png`, then commit the updated images. To change the example itself, edit the question names, marks or annotations in the [screenshot script](../scripts/regenerate_screenshots.py) and update the README walkthrough to match.
+
 ## Package a release
 
 For a Windows release, create the matching source ZIP in the same environment immediately after building the app. Keep the collected `dist\MoodleMeld` folder in place for verification.

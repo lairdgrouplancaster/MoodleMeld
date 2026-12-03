@@ -10,12 +10,7 @@ All code is open-source, and all processing is local.
 
 ## Installation
 
-Open the [latest MoodleMeld release](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest) and expand **Assets** to see the downloads.
-
-- **Windows (64-bit)** — Download `MoodleMeld-Windows.zip` and **Extract All**. Open `MoodleMeld.exe` in the extracted folder. Keep it together with the `_internal` folder.
-- **Mac** — Open **Apple menu → About This Mac** to check your chip model. Download `MoodleMeld-macOS-Apple-Silicon.zip` for an Apple M-series chip or `MoodleMeld-macOS-Intel.zip` for an Intel processor. Unzip it, drag **MoodleMeld** into **Applications**, then open it.
-
-More information: [How to verify a download or build from source](docs/verify-and-build.md) · [Licence and third-party notices](docs/licence.md)
+Open the [latest MoodleMeld release](https://github.com/lairdgrouplancaster/MoodleMeld/releases/latest) and follow the instructions there.
 
 ## Marking an assignment
 
@@ -46,3 +41,5 @@ You can try MoodleMeld with three sample submissions without a Moodle account.
 2. **Set up the example.** Tick **Show names on submissions** and **Show ID numbers on submissions**. Rename the questions, for example **Q1. Apparatus diagram** and **Q2. Experimental method**, worth **4** marks each and **Q3. Observations**, worth **2** marks. (Use the `+` button to add questions.) Click **Meld**.
 3. **Mark the work.** Open the resulting PDF. Pick a student, mark up their submission, and enter scores in the corresponding marking sheet. Save the marked work as `Sample data marked.pdf`.
 4. **Check the result.** Drop the saved copy into **Unmeld marked work** and click **Unmeld**. Click **Open output folder** and check that the scores in `Marks.xlsx` match your entries. In the `Feedback` folder, open that student’s PDF to see your annotations and completed marking sheet.
+
+More information: [Licence and third-party notices](docs/licence.md)

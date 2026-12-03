@@ -29,6 +29,6 @@ archive = PYZ(analysis.pure)
 executable = EXE(archive, analysis.scripts, [], exclude_binaries=True,
                  name="MoodleMeld", console=False, upx=False)
 files = COLLECT(executable, analysis.binaries, analysis.datas, name="MoodleMeld", upx=False)
-app = BUNDLE(files, name="MoodleMeld.app", icon=str(root / "assets/MoodleMeld.icns"),
+app = BUNDLE(files, name="MoodleMeld.app", icon=str(root / "moodlemeld/assets/MoodleMeld.icns"),
              bundle_identifier="io.github.lairdgrouplancaster.MoodleMeld", version=version,
              info_plist={"CFBundleVersion": version, "NSHighResolutionCapable": True})

@@ -60,10 +60,10 @@ py -3.11 -m venv .venv
 After changing the interface or marking sheets, run:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/regenerate_screenshots.py
+.\.venv\Scripts\python.exe docs/regenerate_screenshots.py
 ```
 
-The script marks Bell’s work from the sample ZIP, exports his feedback and briefly opens MoodleMeld to capture the matching Windows dialog. Review `docs/images/marking-example.jpg` and `docs/images/moodlemeld-windows.png`, then commit the updated images. To change the example itself, edit the question names, marks or annotations in the [screenshot script](../scripts/regenerate_screenshots.py) and update the README walkthrough to match.
+The script marks Bell’s work from the sample ZIP, exports his feedback and briefly opens MoodleMeld to capture the matching Windows dialog. Review `docs/images/marking-example.jpg` and `docs/images/moodlemeld-windows.png`, then commit the updated images. To change the example itself, edit the question names, marks or annotations in the [screenshot script](regenerate_screenshots.py) and update the README walkthrough to match.
 
 ## Package a release
 

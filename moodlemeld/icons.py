@@ -18,9 +18,9 @@ def set_windows_app_id() -> None:
 
 
 def set_window_icon(root: tk.Tk) -> None:
-    artwork = Path(__file__).resolve().parent.parent / "assets" / "MoodleMeld.ico"
+    artwork = Path(__file__).resolve().parent / "assets" / "MoodleMeld.ico"
     if sys.platform == "win32":
-        # The single-file Windows build already embeds the multi-size icon.
+        # The Windows executable already embeds the multi-size icon.
         source = sys.executable if getattr(sys, "frozen", False) else str(artwork)
         root.iconbitmap(default=source)
         root.iconbitmap(source)

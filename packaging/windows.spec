@@ -15,7 +15,7 @@ analysis.datas.extend(licence_data(analysis, root, workpath))
 archive = PYZ(analysis.pure)
 executable = EXE(archive, analysis.scripts, [], exclude_binaries=True,
                  name="MoodleMeld", console=False, upx=False,
-                 icon=str(root / "assets/MoodleMeld.ico"),
+                 icon=str(root / "moodlemeld/assets/MoodleMeld.ico"),
                  version=str(root / "packaging/windows-version.txt"))
 bundle = COLLECT(executable, analysis.binaries, analysis.datas, name="MoodleMeld", upx=False)
 with tempfile.TemporaryDirectory(dir=DISTPATH) as temporary:
